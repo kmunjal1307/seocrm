@@ -892,23 +892,166 @@
           '</div></div>';
       }
 
+      const COLOUR_CODE_HISTORY = {
+        'mozwebmedia.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'northranchrvparkaz.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'cbtdr.com': { Sep: 'Red', Oct: 'Red', Nov: 'Red', Dec: 'Green' },
+        'infinitycapitalfinance.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Red', Dec: 'Red' },
+        'dustinwaller.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Yellow', Dec: 'Yellow' },
+        'careformehomecare.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'groutmastertampa.com': { Sep: 'Green', Oct: 'Green', Nov: 'Yellow', Dec: 'Green' },
+        'carolinaeliteevents.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Yellow', Dec: 'Yellow' },
+        'mountainhighstretchandwellness.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'corksandcaps.auction': { Sep: 'Red', Oct: 'Red', Nov: 'Red', Dec: 'Yellow' },
+        'scottbeallfit.com': { Sep: '-', Oct: '-', Nov: '-', Dec: 'Green' },
+        'teamworxmoving.com': { Sep: '-', Oct: '-', Nov: '-', Dec: 'Green' }
+      };
+
       function openColourCodeEmailModal() {
-        const monthName = new Date().toLocaleDateString('en-US', { month: 'long' });
-        const subject = 'Projects Colour Code Status - ' + monthName + ' Months.';
-        const active = state.projects.filter(function (p) { return isLive(p.domain); });
-        const rowsText = active.map(function (p) {
-          const cap = p.domain.charAt(0).toUpperCase() + p.domain.slice(1);
-          return cap + '\n' + (p.sep || p.status) + '\t' + (p.oct || p.status) + '\t' + (p.nov || p.status) + '\t' + p.status;
-        }).join('\n');
-        const body = 'Sub: ' + subject + "\nHello Ma'am\n\nPlease find the Projects Colour Code Status - " + monthName + " Months.\n\n\nProject\tSep\tOct\tNov\tDec\n" + rowsText + '\n\n\nRegards\nKirti';
-        openModal("Colour Code Status Email — Rupali Ma'am",
-          '<div class="space-y-3">' +
-            '<pre class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs whitespace-pre-wrap font-sans">' + esc(body) + '</pre>' +
-            '<div class="flex justify-end gap-2"><button id="ccCopyBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy Email</button></div>' +
-          '</div>'
-        );
-        document.getElementById('ccCopyBtn').addEventListener('click', function () { copyText(body); });
+        state.colourHistory = state.colourHistory || {};
+        state.projects.forEach(function (p) {
+          const key = normalizeDomain(p.domain);
+          if (!state.colourHistory[key]) {
+            state.colourHistory[key] = Object.assign(
+              { Sep: '-', Oct: '-', Nov: '-', Dec: p.status || '-' },
+              COLOUR_CODE_HISTORY[key] || {}
+            );
+          }
+        });
+
+        let selectedIds = state.projects.filter(function (p) { return isLive(p.domain); }).map(function (p) { return p.id; });
+        let targetMonth = 'Dec';
+        const monthOptions = [
+          { short: 'Dec', full: 'December' },
+          { short: 'Jan', full: 'January' },
+          { short: 'Feb', full: 'February' },
+          { short: 'Mar', full: 'March' }
+        ];
+
+        function cellBg(val) {
+          if (val === 'Green') return '#00b050';
+          if (val === 'Yellow') return '#ffff00';
+          if (val === 'Red') return '#ff0000';
+          return '#ffffff';
+        }
+
+        function getCols() {
+          const base = ['Sep', 'Oct', 'Nov', 'Dec'];
+          return base.indexOf(targetMonth) >= 0 ? base : base.concat([targetMonth]);
+        }
+
+        function buildHtml() {
+          const mFull = (monthOptions.find(function (m) { return m.short === targetMonth; }) || { full: targetMonth }).full;
+          const cols = getCols();
+          const td = 'border:1px solid #000;padding:4px 10px;text-align:center;font-family:Calibri,Arial,sans-serif;font-size:13px;';
+          const th = 'border:1px solid #000;padding:5px 12px;background:#315f4e;color:#ffffff;font-weight:bold;text-align:center;font-family:Calibri,Arial,sans-serif;font-size:13px;';
+
+          const rows = state.projects.filter(function (p) { return selectedIds.indexOf(p.id) >= 0; }).map(function (p) {
+            const key = normalizeDomain(p.domain);
+            const h = state.colourHistory[key] || {};
+            const display = p.domain.charAt(0).toUpperCase() + p.domain.slice(1);
+            return '<tr>' +
+              '<td style="border:1px solid #000;padding:4px 10px;text-align:left;font-family:Calibri,Arial,sans-serif;font-size:13px;color:#0000ee;text-decoration:underline;">' + esc(display) + '</td>' +
+              cols.map(function (c) {
+                const v = h[c] || '-';
+                return '<td style="' + td + 'background:' + cellBg(v) + ';color:#000000;">' + esc(v) + '</td>';
+              }).join('') +
+            '</tr>';
+          }).join('');
+
+          return '<div style="font-family:Times New Roman,serif;font-size:14px;color:#000000;">' +
+            'Please find the Projects Colour Code Status - ' + esc(mFull) + ' Months.<br><br>' +
+            '<table style="border-collapse:collapse;">' +
+              '<thead><tr><th style="' + th + 'min-width:220px;">Project</th>' + cols.map(function (c) { return '<th style="' + th + 'min-width:65px;">' + esc(c) + '</th>'; }).join('') + '</tr></thead>' +
+              '<tbody>' + rows + '</tbody>' +
+            '</table><br>' +
+            'Regards<br>Kirti<br>--' +
+          '</div>';
+        }
+
+        function buildPlain() {
+          const mFull = (monthOptions.find(function (m) { return m.short === targetMonth; }) || { full: targetMonth }).full;
+          const cols = getCols();
+          const lines = state.projects.filter(function (p) { return selectedIds.indexOf(p.id) >= 0; }).map(function (p) {
+            const h = state.colourHistory[normalizeDomain(p.domain)] || {};
+            return p.domain + '\t' + cols.map(function (c) { return h[c] || '-'; }).join('\t');
+          });
+          return 'Please find the Projects Colour Code Status - ' + mFull + ' Months.\n\nProject\t' + cols.join('\t') + '\n' + lines.join('\n') + '\n\nRegards\nKirti\n--';
+        }
+
+        function renderModal() {
+          const checks = state.projects.map(function (p) {
+            const key = normalizeDomain(p.domain);
+            const h = state.colourHistory[key] || {};
+            const checked = selectedIds.indexOf(p.id) >= 0;
+            const cur = h[targetMonth] || p.status || '-';
+            return '<div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 text-xs">' +
+              '<label class="flex items-center gap-2 cursor-pointer truncate">' +
+                '<input type="checkbox" data-cc-chk="' + p.id + '"' + (checked ? ' checked' : '') + ' />' +
+                '<span class="font-medium truncate">' + esc(p.domain) + '</span>' +
+              '</label>' +
+              '<select data-cc-val="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' +
+                ['Green', 'Yellow', 'Red', '-'].map(function (o) { return '<option' + (cur === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') +
+              '</select>' +
+            '</div>';
+          }).join('');
+
+          openModal("Colour Code Status Email — Rupali Ma'am",
+            '<div class="space-y-3">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<label class="text-xs font-semibold text-slate-600">Upcoming Month:</label>' +
+                '<select id="ccMonthSel" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' +
+                  monthOptions.map(function (m) { return '<option value="' + m.short + '"' + (targetMonth === m.short ? ' selected' : '') + '>' + m.full + '</option>'; }).join('') +
+                '</select>' +
+              '</div>' +
+              '<div class="max-h-44 overflow-y-auto border border-slate-200 rounded-xl px-3 py-1 bg-slate-50">' + checks + '</div>' +
+              '<div class="border border-slate-200 rounded-xl p-3 overflow-x-auto bg-white"><div id="ccEmailPreview">' + buildHtml() + '</div></div>' +
+              '<div class="flex justify-end gap-2">' +
+                '<button id="ccCopyPlain" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">Copy Plain Text</button>' +
+                '<button id="ccCopyHtml" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy Email (with colors)</button>' +
+              '</div>' +
+            '</div>'
+          );
+
+          document.getElementById('ccMonthSel').addEventListener('change', function (e) {
+            targetMonth = e.target.value;
+            renderModal();
+          });
+          document.querySelectorAll('[data-cc-chk]').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+              const id = cb.getAttribute('data-cc-chk');
+              if (cb.checked && selectedIds.indexOf(id) < 0) selectedIds.push(id);
+              if (!cb.checked) selectedIds = selectedIds.filter(function (x) { return x !== id; });
+              document.getElementById('ccEmailPreview').innerHTML = buildHtml();
+            });
+          });
+          document.querySelectorAll('[data-cc-val]').forEach(function (sel) {
+            sel.addEventListener('change', function () {
+              const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-cc-val'); });
+              if (!p) return;
+              const key = normalizeDomain(p.domain);
+              state.colourHistory[key][targetMonth] = sel.value;
+              if (targetMonth === 'Dec' && ['Red', 'Yellow', 'Green'].indexOf(sel.value) >= 0) p.status = sel.value;
+              saveState();
+              document.getElementById('ccEmailPreview').innerHTML = buildHtml();
+            });
+          });
+          document.getElementById('ccCopyPlain').addEventListener('click', function () { copyText(buildPlain()); });
+          document.getElementById('ccCopyHtml').addEventListener('click', function () {
+            const range = document.createRange();
+            range.selectNodeContents(document.getElementById('ccEmailPreview'));
+            const s = window.getSelection();
+            s.removeAllRanges();
+            s.addRange(range);
+            const ok = document.execCommand('copy');
+            s.removeAllRanges();
+            showToast(ok ? 'Email copied with table & colors!' : 'Copy failed — select preview manually', !ok);
+          });
+        }
+
+        renderModal();
       }
+
 
       function renderProjects() {
         const filtered = state.projects.filter(function (p) {
