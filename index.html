@@ -77,7 +77,7 @@
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <span class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-semibold border border-blue-100">
-            Today: 2026-12-21 (Mon)
+            <span id="todayPill"></span>
           </span>
           <span id="syncStatus" class="hidden md:inline text-[11px] text-slate-500" role="status"></span>
           <button id="syncSheetBtn" class="px-3 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold disabled:opacity-50">Sync with Sheet</button>
@@ -122,10 +122,10 @@
       'use strict';
 
       const STORAGE_KEY = 'seo_ops_crm_state_v4';
-      const TODAY_ISO = '2026-12-21';
-      const TODAY_LABEL = 'Monday, 21 December 2026';
+      const TODAY_ISO = new Date().toLocaleDateString('en-CA');
+      const TODAY_LABEL = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       const REPORT_EMAIL = 'kirti.mozwebmedia@gmail.com';
-      const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1STAtO7Hupa3ry9d9KT0kqcOZLpOBu8NQ/edit';
+      const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1xYF3KZBvUF7NeoFI6_Ih0XxsSjwtU8ByCzM4ioTCTzg/edit';
 
       const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby-40z8GMqCrYLYd0iIKyY6kInR_yVrvUitL4K1wOD4E9fUAyGW7977Sn0Ot24rD0-PKQ/exec';
 
@@ -285,6 +285,18 @@
       }
 
       let state = loadState();
+      state.team = state.team || { manager: [], exec: [], smo: ['Kartikey'], ppc: [] };
+      if (!state.teamSeeded) {
+        state.projects.forEach(function (p) {
+          const d = normalizeDomain(p.domain);
+          if (d === 'groutmastertampa.com') { p.lifecycle = 'Closed'; p.smo = 'Kartikey'; }
+          if (d === 'carolinaeliteevents.com') p.lifecycle = 'Closed';
+          if (d === 'teamworxmoving.com' && p.exec === '(not assigned)') { p.exec = 'Rajnish'; syncProjectAcrossCRM(p.domain, p); }
+        });
+        state.teamSeeded = true;
+      }
+      state.team.exec.forEach(function (n) { if (EXEC_OPTIONS.indexOf(n) < 0) EXEC_OPTIONS.push(n); });
+      state.team.manager.forEach(function (n) { if (PM_OPTIONS.indexOf(n) < 0) PM_OPTIONS.push(n); });
 
       function saveState() {
         try {
@@ -587,32 +599,164 @@
         '</div>';
       }
 
-      function renderLineup() {
-        const visible = state.lineupRows.filter(function (r) { return !isActivitySuppressed(r.domain, r.date); });
-        const groups = ['MPR', 'DC/15-Day', 'Content Request'];
-        const emailBody = "Hello Ma'am,\n\nPlease find the Weekly Reporting Lineup (21 Dec 2026 – 29 Dec 2026). Always CC Patrick Sir on MPR.\n\n" +
-          groups.map(function (g) {
-            const rows = visible.filter(function (r) { return r.type === g; });
-            return g.toUpperCase() + ':\n' + (rows.length ? rows.map(function (r) { return '  • ' + r.date + ' — ' + r.domain + ' (PM: ' + r.pm + ', Exec: ' + r.exec + ') [' + r.status + ']'; }).join('\n') : '  • None');
-          }).join('\n\n') + "\n\nThanks,\nKirti";
+      let lu = null;
+      function addDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); }
+      function shortDate(iso) { const d = new Date(iso + 'T12:00:00'); return d.getDate() + ' ' + d.toLocaleDateString('en-US', { month: 'short' }) + ' ' + String(d.getFullYear()).slice(2); }
+      function dayNum(v) { const m = String(v).match(/^\d{4}-\d{2}-(\d{2})/); return parseInt(m ? m[1] : v, 10); }
+      function presetRange(kind) {
+        const dow = new Date(TODAY_ISO + 'T12:00:00').getDay();
+        if (kind === 'month') {
+          const d = new Date(TODAY_ISO + 'T12:00:00');
+          return { from: TODAY_ISO.slice(0, 8) + '01', to: new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA'), hold: false };
+        }
+        const from = kind === 'week' ? addDays(TODAY_ISO, (8 - dow) % 7) : TODAY_ISO;
+        return { from: from, to: addDays(from, 7), hold: false };
+      }
 
-        return '<div class="space-y-5 fade-in">' +
-          '<div class="flex flex-wrap items-center justify-between gap-2">' +
-            '<p class="text-xs text-slate-600">Grouped by report type. Automatically hides On Hold / Closed projects.</p>' +
-            '<button id="copyLineupBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy Email for Rupali Mam</button>' +
-          '</div>' +
-          groups.map(function (g) {
-            const rows = visible.filter(function (r) { return r.type === g; });
-            return '<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">' +
-              '<div class="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between"><h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">' + esc(g) + '</h3><span class="text-[11px] font-semibold text-slate-500">' + rows.length + ' items</span></div>' +
-              '<div class="overflow-x-auto"><table class="w-full min-w-[640px] text-left text-xs"><tbody class="divide-y divide-slate-100">' +
-                (rows.length ? rows.map(function (r) {
-                  return '<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 w-28 font-semibold">' + esc(r.date) + '</td><td class="px-4 py-2.5 font-bold text-slate-900">' + esc(r.domain) + '</td><td class="px-4 py-2.5 text-slate-600">' + esc(r.pm) + '</td><td class="px-4 py-2.5 text-slate-600">' + esc(r.exec) + '</td><td class="px-4 py-2.5 w-32"><select data-lineup-status="' + r.id + '" class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Pending', 'Done', 'Work Hold'].map(function (o) { return '<option' + (r.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td></tr>';
-                }).join('') : '<tr><td class="px-4 py-4 text-slate-400">No active items in this group.</td></tr>') +
-              '</tbody></table></div></div>';
-          }).join('') +
-          '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"><h4 class="text-xs font-bold text-slate-700 mb-2">Email Preview (To: Rupali Mam • CC: Patrick Sir on MPR)</h4><pre id="lineupPreview" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-700 whitespace-pre-wrap font-mono">' + esc(emailBody) + '</pre></div>' +
-        '</div>';
+      function lineupData() {
+        if (!lu) lu = presetRange('week');
+        state.provided = state.provided || {};
+        state.excluded = state.excluded || {};
+        const out = { mpr: [], dc: [] };
+        for (let d = lu.from, i = 0; d && d <= lu.to && i < 62; d = addDays(d, 1), i++) {
+          state.projects.forEach(function (p) {
+            if (!lu.hold && p.lifecycle !== 'Active') return;
+            ['mpr', 'dc'].forEach(function (k) {
+              if (dayNum(p[k]) !== Number(d.slice(8))) return;
+              const key = k + '|' + normalizeDomain(p.domain) + '|' + d;
+              out[k].push({ key: key, p: p, date: d, given: state.provided[key] || d, on: !state.excluded[key] });
+            });
+          });
+        }
+        return out;
+      }
+
+      function lineupEmail(data) {
+        const range = shortDate(lu.from) + ' to ' + shortDate(lu.to);
+        const td = 'border:1px solid #9ca3af;padding:6px 10px;text-align:left;';
+        const tables = [
+          { title: 'Monthly Reporting Line Up', rows: data.mpr, head: ['S.N.', 'Project', 'Type of Reporting', 'Reporting Date', 'Manager', 'Executive', 'SMO Team', 'PPC Team', 'Provided Date'],
+            cells: function (r, n) { return [n, name(r), r.p.services, Number(r.date.slice(8)), r.p.manager || 'Kirti', r.p.exec, r.p.smo || '', r.p.ppc || '', Number(r.given.slice(8))]; } },
+          { title: '15 Days Reporting Line Up', rows: data.dc, head: ['S.N.', 'Project', 'Reporting Date', 'Manager', 'Executive name', 'Provided Date'],
+            cells: function (r, n) { return [n, name(r), Number(r.date.slice(8)), r.p.manager || 'Kirti', r.p.exec, Number(r.given.slice(8))]; } }
+        ];
+        function name(r) { return r.p.domain.charAt(0).toUpperCase() + r.p.domain.slice(1); }
+        const intro = 'Please find the Monthly Reporting Line Up: ' + range + '. Please check & Suggest if you need any changes.';
+        let html = '<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#000">Hello Ma’am,<br>' + esc(intro) + '<br>';
+        let text = 'Hello Ma’am,\n' + intro + '\n';
+        tables.forEach(function (t) {
+          const rows = t.rows.filter(function (r) { return r.on; }).map(function (r, i) { return t.cells(r, i + 1); });
+          if (!rows.length) return;
+          const title = t.title + ': ' + range;
+          html += '<b>' + title + '</b><table style="border-collapse:collapse"><tr>' + t.head.map(function (h) { return '<th style="' + td + 'background:#e5e7eb">' + h + '</th>'; }).join('') + '</tr>' +
+            rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="' + td + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table><br>';
+          text += '\n' + title + '\n' + [t.head].concat(rows).map(function (r) { return r.join(' | '); }).join('\n') + '\n';
+        });
+        const sign = ['Thanks & Regards,', 'Kirti Munjal', 'SEO Manager'];
+        return { subject: 'Monthly Reporting Line Up: ' + range, html: html + sign.map(esc).join('<br>') + '</div>', text: text + '\n' + sign.join('\n') };
+      }
+
+      function teamPanel() {
+        const field = 'class="w-full mt-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-normal text-slate-900"';
+        const btn = 'class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold"';
+        const lists = {
+          manager: ['Kirti'].concat(PM_OPTIONS.filter(function (n) { return n !== 'Unassigned'; })),
+          exec: EXEC_OPTIONS,
+          smo: [''].concat(state.team.smo),
+          ppc: [''].concat(state.team.ppc)
+        };
+        const rows = state.projects.map(function (p) {
+          function wrap(label, control) { return '<label class="text-[11px] font-semibold text-slate-500">' + label + control + '</label>'; }
+          function input(k, label) { return wrap(label, '<input data-team="' + k + '" data-id="' + p.id + '" value="' + esc(p[k]) + '" ' + field + '>'); }
+          function select(k, label) {
+            const value = k === 'manager' ? p.manager || 'Kirti' : p[k] || '';
+            const options = lists[k].indexOf(value) < 0 ? lists[k].concat(value) : lists[k];
+            return wrap(label, '<select data-team="' + k + '" data-id="' + p.id + '" ' + field + '>' + options.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o || '—') + '</option>'; }).join('') + '</select>');
+          }
+          return '<div class="py-3 border-t border-slate-100' + (p.lifecycle === 'Active' ? '' : ' bg-slate-50') + '"><div class="flex justify-between items-center gap-2 mb-2"><strong class="text-xs">' + esc(p.domain) + '</strong>' +
+            '<select data-team="lifecycle" data-id="' + p.id + '" aria-label="Status" class="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold">' + ['Active', 'On Hold', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
+            '<div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">' + input('services', 'Type of reporting') + input('mpr', 'Monthly day') + input('dc', '15-day (DC) day') + select('manager', 'Manager') + select('exec', 'Executive') + select('smo', 'SMO team') + select('ppc', 'PPC team') + '</div></div>';
+        }).join('');
+        return '<div class="bg-white rounded-2xl border border-slate-200 p-5"><div class="flex flex-wrap justify-between gap-3 mb-3"><div><h3 class="text-sm font-bold">Reporting Lineup: Projects &amp; Team</h3><p class="text-xs text-slate-500">Changes feed the email below.</p></div>' +
+          '<button id="luAddProject" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">+ Add Project</button></div>' +
+          '<div class="flex flex-wrap gap-2 mb-3"><select id="luRole" aria-label="Role" ' + btn + '><option value="exec">Executive</option><option value="manager">Manager / PM</option><option value="smo">SMO team</option><option value="ppc">PPC team</option></select>' +
+          '<input id="luName" placeholder="Name" aria-label="Name" class="px-3 py-2 rounded-xl border border-slate-200 text-xs"><button id="luAddPerson" ' + btn + '>+ Add person</button></div>' + rows + '</div>';
+      }
+
+      function renderLineup() {
+        const data = lineupData();
+        const mail = lineupEmail(data);
+        const btn = 'class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold"';
+        const date = 'class="px-3 py-2 rounded-xl border border-slate-200 text-xs"';
+        const adjust = [['mpr', 'Monthly'], ['dc', '15 days']].map(function (g) {
+          return '<h4 class="text-xs font-bold text-slate-500 mt-3">' + g[1] + ' (' + data[g[0]].length + ')</h4>' + data[g[0]].map(function (r) {
+            return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 text-xs"><label><input type="checkbox" data-inc="' + esc(r.key) + '"' + (r.on ? ' checked' : '') + '> <strong>' + esc(r.p.domain) + '</strong> • ' + shortDate(r.date) + '</label><label class="text-slate-500">Provided date <input type="date" data-given="' + esc(r.key) + '" value="' + r.given + '" ' + date + '></label></div>';
+          }).join('');
+        }).join('');
+        return '<div class="space-y-4 fade-in">' + teamPanel() + '<div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">' +
+          '<div><h3 class="text-sm font-bold">Reporting Lineup Email</h3><p class="text-xs text-slate-500">Pick the dates. The email includes every project whose monthly or 15-day reporting day falls in the range.</p></div>' +
+          '<div class="flex flex-wrap items-end gap-2 text-xs"><label>From<br><input type="date" id="luFrom" value="' + lu.from + '" ' + date + '></label><label>To<br><input type="date" id="luTo" value="' + lu.to + '" ' + date + '></label>' +
+          '<button data-preset="week" ' + btn + '>Next week (Mon–Mon)</button><button data-preset="days" ' + btn + '>Next 7 days</button><button data-preset="month" ' + btn + '>This month</button></div>' +
+          '<label class="block text-xs"><input type="checkbox" id="luHold"' + (lu.hold ? ' checked' : '') + '> Include On Hold / Closed projects</label>' +
+          '<div class="flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button id="luCopy" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">Copy Email (with tables)</button><button id="luText" ' + btn + '>Copy Plain Text</button><button id="luSubject" ' + btn + '>Copy Subject</button></div>' +
+          '<p class="text-xs text-slate-500"><strong>Subject:</strong> ' + esc(mail.subject) + ' • <strong>To:</strong> Rupali Ma’am</p>' +
+          '<div class="border border-slate-200 rounded-xl p-4 overflow-x-auto bg-white"><div id="luPreview">' + mail.html + '</div></div></div>' +
+          '<details open class="bg-white rounded-2xl border border-slate-200 p-4"><summary class="text-xs font-bold cursor-pointer">Adjust this email: include or exclude rows and set provided dates</summary>' + adjust + '</details></div>';
+      }
+
+      function bindLineup(el) {
+        function on(id, ev, fn) { document.getElementById(id).addEventListener(ev, fn); }
+        function redraw() { saveState(); renderMainContent(); }
+        el.querySelectorAll('[data-team]').forEach(function (c) {
+          c.addEventListener('change', function () {
+            const p = state.projects.find(function (x) { return x.id === c.dataset.id; });
+            if (!p) return;
+            p[c.dataset.team] = c.value.trim();
+            syncProjectAcrossCRM(p.domain, p);
+            redraw();
+          });
+        });
+        on('luAddProject', 'click', openNewProjectModal);
+        on('luAddPerson', 'click', function () {
+          const role = document.getElementById('luRole').value;
+          const name = document.getElementById('luName').value.trim();
+          if (!name) { showToast('Enter a name first', true); return; }
+          if (state.team[role].indexOf(name) < 0) state.team[role].push(name);
+          const list = role === 'exec' ? EXEC_OPTIONS : role === 'manager' ? PM_OPTIONS : null;
+          if (list && list.indexOf(name) < 0) list.push(name);
+          redraw();
+          showToast('Added ' + name, false);
+        });
+        on('luFrom', 'change', function (e) { if (e.target.value) { lu.from = e.target.value; redraw(); } });
+        on('luTo', 'change', function (e) { if (e.target.value) { lu.to = e.target.value; redraw(); } });
+        on('luHold', 'change', function (e) { lu.hold = e.target.checked; redraw(); });
+        el.querySelectorAll('[data-preset]').forEach(function (b) { b.addEventListener('click', function () { lu = presetRange(b.dataset.preset); redraw(); }); });
+        el.querySelectorAll('[data-inc]').forEach(function (c) { c.addEventListener('change', function () { state.excluded[c.dataset.inc] = !c.checked; redraw(); }); });
+        el.querySelectorAll('[data-given]').forEach(function (c) { c.addEventListener('change', function () { state.provided[c.dataset.given] = c.value; redraw(); }); });
+        on('luText', 'click', function () { copyText(lineupEmail(lineupData()).text); });
+        on('luSubject', 'click', function () { copyText(lineupEmail(lineupData()).subject); });
+        on('luCopy', 'click', function () {
+          const range = document.createRange();
+          range.selectNodeContents(document.getElementById('luPreview'));
+          const sel = window.getSelection();
+          sel.removeAllRanges(); sel.addRange(range);
+          const ok = document.execCommand('copy');
+          sel.removeAllRanges();
+          showToast(ok ? 'Email copied with tables' : 'Copy failed: select the preview and copy it', !ok);
+        });
+      }
+
+      function sendEodNow(btn) {
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+        fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'sendEOD', payload: { subject: 'SEO CRM EOD Report — ' + TODAY_ISO, body: buildEODReportText() } }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d.status !== 'sent') throw new Error('update and redeploy the Apps Script');
+            showToast('EOD report sent to ' + REPORT_EMAIL, false);
+          })
+          .catch(function (e) { showToast('Not sent: ' + e.message, true); })
+          .finally(function () { btn.disabled = false; btn.textContent = 'Send EOD Report'; });
       }
 
       function renderProjects() {
@@ -782,7 +926,7 @@
               '<div><h3 class="text-sm font-bold text-slate-900">📧 End-of-Day Work Report Generator</h3><p class="text-xs text-slate-500">Ready to send to <strong>' + REPORT_EMAIL + '</strong></p></div>' +
               '<div class="flex gap-2">' +
                 '<button id="copyEodBtn" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold">Copy Report</button>' +
-                '<a href="' + mailtoHref + '" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Open in Gmail / Mail</a>' +
+                '<button id="sendEodBtn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Send EOD Report</button>' +
               '</div>' +
             '</div>' +
             '<pre id="eodPreviewBox" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-700 whitespace-pre-wrap font-mono">' + esc(eodText) + '</pre>' +
@@ -791,7 +935,7 @@
           '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">' +
             '<div><h3 class="text-sm font-bold text-slate-900">🔗 Google Sheet Sync &amp; CSV Import</h3><p class="text-xs text-slate-500">Reference sheet: <a href="' + DEFAULT_SHEET_URL + '" target="_blank" class="text-blue-600 underline">seo-workflow-tracker-v2</a></p></div>' +
             '<div class="flex flex-col sm:flex-row gap-2">' +
-              '<input id="sheetUrlInp" value="' + esc(state.sheetUrl || DEFAULT_SHEET_URL) + '" placeholder="Paste Google Sheet CSV export URL..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs" />' +
+              '<input id="sheetUrlInp" value="' + esc(DEFAULT_SHEET_URL) + '" placeholder="Paste Google Sheet CSV export URL..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs" />' +
               '<button id="saveSheetUrlBtn" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Save URL</button>' +
             '</div>' +
             '<div class="flex flex-wrap items-center gap-3 pt-1">' +
@@ -964,13 +1108,7 @@
           });
         } else if (activeTab === 'lineup') {
           el.innerHTML = renderLineup();
-          document.getElementById('copyLineupBtn').addEventListener('click', function () { copyText(document.getElementById('lineupPreview').textContent); });
-          el.querySelectorAll('select[data-lineup-status]').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-              const r = state.lineupRows.find(function (x) { return x.id === sel.getAttribute('data-lineup-status'); });
-              if (r) { r.status = sel.value; saveState(); renderMainContent(); showToast('Updated lineup status', false); }
-            });
-          });
+          bindLineup(el);
         } else if (activeTab === 'projects') {
           el.innerHTML = renderProjects();
           const sInp = document.getElementById('projSearch');
@@ -1066,6 +1204,7 @@
             });
           });
           document.getElementById('testPopupNowBtn').addEventListener('click', function () { trigger930ReminderPopup(true); });
+          document.getElementById('sendEodBtn').addEventListener('click', function (e) { sendEodNow(e.currentTarget); });
           document.getElementById('copyEodBtn').addEventListener('click', function () { copyText(document.getElementById('eodPreviewBox').textContent); });
           document.getElementById('saveSheetUrlBtn').addEventListener('click', function () {
             state.sheetUrl = document.getElementById('sheetUrlInp').value.trim();
@@ -1097,7 +1236,7 @@
       function mergeSheetProjects(rows) {
         const cols = {
           domain: /domain|website|^project|url/i, pm: /^pm\b|project manager/i, exec: /exec/i,
-          services: /service/i, kw: /^kw|keyword/i, status: /health|rag|status/i,
+          services: /service|package/i, kw: /^kw|keyword/i, status: /health|rag|status/i,
           cr: /^cr\b|content request/i, dc: /^dc\b|15.?day/i, mpr: /^mpr|monthly/i, nextAction: /next action/i
         };
         const head = rows.findIndex(function (r) { return r.some(function (c) { return cols.domain.test(cell(c)); }) && r.some(function (c) { return cols.pm.test(cell(c)); }); });
@@ -1128,6 +1267,8 @@
       /* Same columns as the Apps Script report: A date, C task, D project, G status; data from row 3 */
       function mergeSheetCalendar(rows) {
         let n = 0;
+        // drop the built-in sample tasks so they don't duplicate Sheet rows
+        if (rows.length > 2) state.calendarTasks = state.calendarTasks.filter(function (t) { return t.isWeeklyCR || !/^c\d+$/.test(t.id); });
         rows.slice(2).forEach(function (r) {
           const date = sheetDate(r[0]);
           const task = cell(r[2]);
@@ -1246,6 +1387,8 @@
         renderNav();
         renderMainContent();
 
+        document.getElementById('todayPill').textContent = 'Today: ' + TODAY_ISO;
+        document.getElementById('pageSubtitle').textContent = NAV_ITEMS[0].sub;
         document.getElementById('syncSheetBtn').addEventListener('click', function () { syncWithSheet(true); });
         syncWithSheet(false);
         setInterval(function () { syncWithSheet(false); }, 5 * 60000);
