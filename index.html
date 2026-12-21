@@ -130,14 +130,14 @@
       const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby-40z8GMqCrYLYd0iIKyY6kInR_yVrvUitL4K1wOD4E9fUAyGW7977Sn0Ot24rD0-PKQ/exec';
 
       const PM_OPTIONS = ['Sam', 'Shiv', 'Steve', 'Patrick sir', 'Rupali Mam', 'Unassigned'];
-      const EXEC_OPTIONS = ['Deepak', 'Jyoti', 'Manish Singh', 'Pradhuman', 'Rajnish', 'Shahid', '(not assigned)'];
+      const EXEC_OPTIONS = ['Deepak', 'Jyoti', 'Manish Singh', 'Pradhuman', 'Rajnish', 'Shahid', 'Rohit', '(not assigned)'];
 
       const NAV_ITEMS = [
         { id: 'dashboard', label: 'Dashboard Overview', icon: '📊', sub: TODAY_LABEL + ' • Active Portfolio Command Center' },
         { id: 'lineup', label: 'Reporting Lineup', icon: '📋', sub: 'Weekly lineup grouped by report type (MPR, DC, CR)' },
         { id: 'projects', label: 'Projects CRM', icon: '🌐', sub: 'Live PM & Executive sync • Hold / Closed lifecycle controls' },
         { id: 'workflows', label: 'Workflow Builder', icon: '⚙️', sub: 'Onboarding checklists & custom SOP templates' },
-        { id: 'calendar', label: 'Calendar & Deliverables', icon: '📅', sub: 'Strict YYYY-MM-DD alignment • Recurring Monday CR tasks' },
+        { id: 'calendar', label: 'Calendar & Deliverables', icon: '📅', sub: '25-Dec-2026 format • Content workflow & 24h follow-ups' },
         { id: 'emails', label: 'Email Templates Hub', icon: '✉️', sub: 'All 8 standard SOP templates with live variables' },
         { id: 'automation', label: 'Automation & Daily Reports', icon: '⚡', sub: '9:30 PM reminder, EOD Gmail report & Google Sheet sync' }
       ];
@@ -156,9 +156,9 @@
         project: 'scottbeallfit.com',
         pm: 'Sam',
         exec: 'Manish Singh',
-        date: '21 Dec 2026',
-        startDate: '21 Dec 2026',
-        endDate: '27 Dec 2026'
+        date: '21-Dec-2026',
+        startDate: '21-Dec-2026',
+        endDate: '27-Dec-2026'
       };
 
       function uid(prefix) {
@@ -175,6 +175,14 @@
 
       function normalizeDomain(d) {
         return String(d || '').trim().toLowerCase().replace(/\/+$/, '');
+      }
+
+      function formatSheetDate(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '';
+        const d = new Date(iso + 'T12:00:00');
+        const day = String(d.getDate()).padStart(2, '0');
+        const mon = d.toLocaleDateString('en-US', { month: 'short' });
+        return day + '-' + mon + '-' + d.getFullYear();
       }
 
       function buildDefaultState() {
@@ -381,6 +389,7 @@
           Pending: 'bg-amber-100 text-amber-800 border-amber-200',
           'Work Hold': 'bg-slate-200 text-slate-700 border-slate-300',
           'On Hold': 'bg-slate-200 text-slate-700 border-slate-300',
+          Paused: 'bg-slate-200 text-slate-700 border-slate-300',
           Closed: 'bg-rose-100 text-rose-700 border-rose-200',
           Active: 'bg-emerald-50 text-emerald-700 border-emerald-200'
         };
@@ -439,7 +448,7 @@
           : '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">All tasks for today are completed!</div>';
 
         openModal('⏰ 9:30 PM Daily Pending Tasks Reminder',
-          '<p class="text-slate-600">Here are your pending deliverables for <strong>' + TODAY_ISO + '</strong> before wrapping up the day:</p>' +
+          '<p class="text-slate-600">Here are your pending deliverables for <strong>' + formatSheetDate(TODAY_ISO) + '</strong> before wrapping up the day:</p>' +
           listHtml +
           '<div class="pt-3 flex justify-end gap-2 border-t border-slate-100 mt-4">' +
             '<button id="remOpenEod" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">Open EOD Report</button>' +
@@ -462,7 +471,6 @@
       }
 
       /* Navigation & Shell */
-      /* Holidays, recurring tasks and onboarding */
       const ONBOARDING = [
         ['Ask PM for website login credentials (remind every 24h)', 0], ['Create off-page Gmail and update credentials sheet', 0],
         ['Email executive off-page login and guidelines', 0], ['Check GA, GSC and Bing Webmaster Tools', 2],
@@ -481,6 +489,7 @@
       function taskKind(text) {
         if (/off-page|checklist/i.test(text)) return '';
         if (/line ?up/i.test(text)) return 'lineup';
+        if (/colour code status/i.test(text)) return 'colourcode';
         if (/content request|\bCR\b/i.test(text)) return 'cr';
         if (/monthly report|\bMPR\b/i.test(text)) return 'mpr';
         if (/DC report|15.?day/i.test(text)) return 'dc';
@@ -514,6 +523,7 @@
           const d = addDays(TODAY_ISO, i);
           const day = new Date(d + 'T12:00:00');
           if (day.getDay() === 5) add('lineup', 'All projects', d, 'Create next week reporting lineup and send to Rupali Mam');
+          if (day.getDate() === 1) add('colourcode', 'All projects', d, "Send colour code status to Rupali Ma'am");
           const last = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
           state.projects.forEach(function (p) {
             if (p.lifecycle !== 'Active') return;
@@ -547,7 +557,7 @@
 
       function holidayPanel() {
         return '<div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 text-xs"><h3 class="font-bold mb-1">Holidays and leave</h3><p class="text-slate-500 mb-2">Pending tasks on these dates move to the working day before.</p><div class="flex flex-wrap gap-2 items-center">' +
-          Object.keys(state.holidays).sort().map(function (d) { return '<span class="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200">' + shortDate(d) + ' ' + esc(state.holidays[d]) + ' <button data-del-hol="' + d + '" aria-label="Remove holiday">×</button></span>'; }).join('') +
+          Object.keys(state.holidays).sort().map(function (d) { return '<span class="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200">' + formatSheetDate(d) + ' ' + esc(state.holidays[d]) + ' <button data-del-hol="' + d + '" aria-label="Remove holiday">×</button></span>'; }).join('') +
           '<input type="date" id="holDate" aria-label="Holiday date" class="px-2 py-1 rounded-lg border border-slate-200"><input id="holName" placeholder="Holiday name" class="px-2 py-1 rounded-lg border border-slate-200"><button id="holAdd" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-semibold">Add</button></div></div>';
       }
 
@@ -630,7 +640,7 @@
         const unassigned = activeProjects.filter(function (p) { return !p.exec || p.exec === '(not assigned)'; }).length;
 
         const todaysTasks = state.calendarTasks.filter(function (t) {
-          return t.date === TODAY_ISO && !isActivitySuppressed(t.project, t.date);
+          return t.date === TODAY_ISO && isLive(t.project);
         });
 
         const execNames = ['Deepak', 'Jyoti', 'Manish Singh', 'Pradhuman', 'Rajnish', 'Shahid'];
@@ -657,11 +667,10 @@
             '</div>' +
           '</div>' +
 
-          '<!-- Today\'s Tasks & Deliverables -->' +
           '<div class="bg-white rounded-2xl border border-blue-200 ring-1 ring-blue-50 shadow-sm overflow-hidden">' +
             '<div class="px-5 py-3.5 bg-blue-50/70 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2">' +
               '<div>' +
-                '<h3 class="text-sm font-bold text-slate-900">Today\'s Tasks &amp; Deliverables (2026-12-21 Mon)</h3>' +
+                '<h3 class="text-sm font-bold text-slate-900">Today\'s Tasks &amp; Deliverables (' + formatSheetDate(TODAY_ISO) + ')</h3>' +
                 '<p class="text-xs text-slate-600">Inline status updates sync directly with Calendar &amp; EOD Reports.</p>' +
               '</div>' +
               '<button id="dashOpenCalBtn" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Open Full Calendar</button>' +
@@ -779,7 +788,7 @@
             return wrap(label, '<select data-team="' + k + '" data-id="' + p.id + '" ' + field + '>' + options.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o || '—') + '</option>'; }).join('') + '</select>');
           }
           return '<div class="py-3 border-t border-slate-100' + (p.lifecycle === 'Active' ? '' : ' bg-slate-50') + '"><div class="flex justify-between items-center gap-2 mb-2"><strong class="text-xs">' + esc(p.domain) + '</strong>' +
-            '<select data-team="lifecycle" data-id="' + p.id + '" aria-label="Status" class="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold">' + ['Active', 'On Hold', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
+            '<select data-team="lifecycle" data-id="' + p.id + '" aria-label="Status" class="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
             '<div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">' + input('services', 'Type of reporting') + input('mpr', 'Monthly day') + input('dc', '15-day (DC) day') + select('manager', 'Manager') + select('exec', 'Executive') + select('smo', 'SMO team') + select('ppc', 'PPC team') + '</div></div>';
         }).join('');
         return '<div class="bg-white rounded-2xl border border-slate-200 p-5"><div class="flex flex-wrap justify-between gap-3 mb-3"><div><h3 class="text-sm font-bold">Reporting Lineup: Projects &amp; Team</h3><p class="text-xs text-slate-500">Changes feed the email below.</p></div>' +
@@ -795,7 +804,7 @@
         const date = 'class="px-3 py-2 rounded-xl border border-slate-200 text-xs"';
         const adjust = [['mpr', 'Monthly'], ['dc', '15 days']].map(function (g) {
           return '<h4 class="text-xs font-bold text-slate-500 mt-3">' + g[1] + ' (' + data[g[0]].length + ')</h4>' + data[g[0]].map(function (r) {
-            return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 text-xs"><label><input type="checkbox" data-inc="' + esc(r.key) + '"' + (r.on ? ' checked' : '') + '> <strong>' + esc(r.p.domain) + '</strong> • ' + shortDate(r.date) + '</label><label class="text-slate-500">Provided date <input type="date" data-given="' + esc(r.key) + '" value="' + r.given + '" ' + date + '></label></div>';
+            return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 text-xs"><label><input type="checkbox" data-inc="' + esc(r.key) + '"' + (r.on ? ' checked' : '') + '> <strong>' + esc(r.p.domain) + '</strong> • ' + formatSheetDate(r.date) + '</label><label class="text-slate-500">Provided date <input type="date" data-given="' + esc(r.key) + '" value="' + r.given + '" ' + date + '></label></div>';
           }).join('');
         }).join('');
         return '<div class="space-y-4 fade-in">' + teamPanel() + '<div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">' +
@@ -854,7 +863,7 @@
       function sendEodNow(btn) {
         btn.disabled = true;
         btn.textContent = 'Sending…';
-        fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'sendEOD', payload: { subject: 'SEO CRM EOD Report — ' + TODAY_ISO, body: buildEODReportText() } }) })
+        fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'sendEOD', payload: { subject: 'SEO CRM EOD Report — ' + formatSheetDate(TODAY_ISO), body: buildEODReportText() } }) })
           .then(function (r) { return r.json(); })
           .then(function (d) {
             if (d.status !== 'sent') throw new Error('update and redeploy the Apps Script');
@@ -862,6 +871,43 @@
           })
           .catch(function (e) { showToast('Not sent: ' + e.message, true); })
           .finally(function () { btn.disabled = false; btn.textContent = 'Send EOD Report'; });
+      }
+
+      function renderColourCodeSection() {
+        const active = state.projects.filter(function (p) { return isLive(p.domain); });
+        const groups = { Red: [], Yellow: [], Green: [] };
+        active.forEach(function (p) { (groups[p.status] || groups.Green).push(p); });
+        return '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+            '<div><h3 class="text-sm font-bold text-slate-900">Projects Colour Code Status</h3><p class="text-xs text-slate-500">Health grouped into Red, Yellow, and Green accounts</p></div>' +
+            '<button id="sendColourCodeBtn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Send Colour Code Status Email to Rupali Ma\'am</button>' +
+          '</div>' +
+          '<div class="grid grid-cols-1 md:grid-cols-3 gap-3">' +
+            ['Red', 'Yellow', 'Green'].map(function (c) {
+              return '<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50">' +
+                '<div class="flex items-center justify-between mb-1.5">' + badge(c) + '<span class="text-xs font-bold text-slate-700">' + groups[c].length + '</span></div>' +
+                '<p class="text-[11px] text-slate-600 leading-relaxed">' + (groups[c].length ? groups[c].map(function (p) { return esc(p.domain); }).join(', ') : 'None') + '</p>' +
+              '</div>';
+            }).join('') +
+          '</div></div>';
+      }
+
+      function openColourCodeEmailModal() {
+        const monthName = new Date().toLocaleDateString('en-US', { month: 'long' });
+        const subject = 'Projects Colour Code Status - ' + monthName + ' Months.';
+        const active = state.projects.filter(function (p) { return isLive(p.domain); });
+        const rowsText = active.map(function (p) {
+          const cap = p.domain.charAt(0).toUpperCase() + p.domain.slice(1);
+          return cap + '\n' + (p.sep || p.status) + '\t' + (p.oct || p.status) + '\t' + (p.nov || p.status) + '\t' + p.status;
+        }).join('\n');
+        const body = 'Sub: ' + subject + "\nHello Ma'am\n\nPlease find the Projects Colour Code Status - " + monthName + " Months.\n\n\nProject\tSep\tOct\tNov\tDec\n" + rowsText + '\n\n\nRegards\nKirti';
+        openModal("Colour Code Status Email — Rupali Ma'am",
+          '<div class="space-y-3">' +
+            '<pre class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs whitespace-pre-wrap font-sans">' + esc(body) + '</pre>' +
+            '<div class="flex justify-end gap-2"><button id="ccCopyBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy Email</button></div>' +
+          '</div>'
+        );
+        document.getElementById('ccCopyBtn').addEventListener('click', function () { copyText(body); });
       }
 
       function renderProjects() {
@@ -898,12 +944,13 @@
                     '<td class="px-4 py-3 whitespace-nowrap"><select data-exec="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium min-w-[125px]">' + EXEC_OPTIONS.concat(EXEC_OPTIONS.includes(p.exec) ? [] : [p.exec]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.exec === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></td>' +
                     '<td class="px-4 py-3 whitespace-nowrap">' + badge(p.status) + '</td>' +
                     '<td class="px-4 py-3 whitespace-nowrap text-slate-600 font-medium">CR ' + p.cr + ' • DC ' + p.dc + ' • MPR ' + p.mpr + '</td>' +
-                    '<td class="px-4 py-3 whitespace-nowrap"><select data-lifecycle="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Active', 'On Hold', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td>' +
+                    '<td class="px-4 py-3 whitespace-nowrap"><select data-lifecycle="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td>' +
                     '<td class="px-4 py-3 text-right whitespace-nowrap"><button data-edit-proj="' + p.id + '" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold">Edit</button></td>' +
                   '</tr>';
                 }).join('') +
               '</tbody></table></div>' +
           '</div>' +
+          renderColourCodeSection() +
         '</div>';
       }
 
@@ -943,9 +990,16 @@
         return normal;
       }
 
-      /* Date changes, 24h follow-ups and saving to the Sheet */
+      /* Date changes, 24h follow-ups, content workflow and saving to the Sheet */
       const DAY_MS = 86400000;
-      function isLive(name) { const p = findProjectByDomain(name); return !p || p.lifecycle === 'Active'; }
+      function isLive(name) {
+        const p = findProjectByDomain(name);
+        if (!p) return true;
+        return ['Closed', 'On Hold', 'Paused'].indexOf(p.lifecycle) < 0;
+      }
+      function isContentTask(t) {
+        return taskKind(t.task) === 'cr' || /content request|web content|\bCR\b/i.test(t.task);
+      }
       function taskSig(t) { return t.status + '|' + (t.custom || ''); }
       function sentTask(t) { return (state.synced['t' + t.id] || { sig: 'Pending|' }); }
       function isUnsent(t) { return !!state.synced && sentTask(t).sig !== taskSig(t); }
@@ -975,21 +1029,113 @@
 
       function taskTools(t) {
         const r = t.reminder;
-        return '<div class="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-normal"><input type="date" aria-label="Change date" data-date="' + t.id + '" value="' + t.date + '" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white">' +
-          (t.status !== 'Pending' ? '' : r
-            ? '<span>Follow-ups sent: ' + r.count + '/3, next check ' + new Date(r.next).toLocaleString() + '</span><button data-stop="' + t.id + '" class="underline">Reply received</button>'
-            : '<button data-remind="' + t.id + '" class="px-2 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 font-semibold">Sent to PM: remind me</button>') + '</div>';
+        const isCR = isContentTask(t);
+        let html = '<div class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] font-normal">';
+        html += '<input type="date" aria-label="Change date" data-date="' + t.id + '" value="' + t.date + '" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white">';
+        html += '<button data-edit-deliv="' + t.id + '" class="px-2 py-0.5 rounded border border-slate-200 hover:bg-slate-100 font-semibold">Edit</button>';
+        html += '<button data-del-deliv="' + t.id + '" class="px-2 py-0.5 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Delete</button>';
+
+        if (t.status === 'Pending') {
+          if (isCR) {
+            if (!t.contentStage || t.contentStage === 'pending') {
+              html += '<button data-cr-received="' + t.id + '" class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">Received → Send to PM</button>';
+            } else if (t.contentStage === 'sent_to_pm') {
+              html += '<button data-cr-back="' + t.id + '" class="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold">PM Sent Back</button>';
+            }
+          }
+          if (r) {
+            html += '<span class="text-amber-700 font-medium">Follow-up (' + esc(r.who || 'PM') + '): ' + r.count + '/3, next ' + new Date(r.next).toLocaleString() + '</span>';
+            html += '<button data-stop="' + t.id + '" class="underline text-slate-600">Reply received</button>';
+          } else if (!isCR) {
+            html += '<button data-remind="' + t.id + '" class="px-2 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 font-semibold">Sent to PM: remind me</button>';
+          }
+        }
+        html += '</div>';
+        return html;
+      }
+
+      function openEditDeliverableModal(t) {
+        openModal('Edit Deliverable',
+          '<div class="space-y-3">' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Task *</label><input id="edvTask" value="' + esc(t.task) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+            '<div class="grid grid-cols-2 gap-3">' +
+              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Date</label><input id="edvDate" type="date" value="' + esc(t.date) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Status</label><select id="edvStatus" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' +
+                ['Pending', 'Done', 'Work Hold'].map(function (o) { return '<option' + (t.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') +
+              '</select></div>' +
+            '</div>' +
+            '<div class="pt-3 flex justify-end gap-2"><button id="edvCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="edvSave" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Save</button></div>' +
+          '</div>'
+        );
+        document.getElementById('edvCancel').addEventListener('click', closeModal);
+        document.getElementById('edvSave').addEventListener('click', function () {
+          const val = document.getElementById('edvTask').value.trim();
+          if (!val) { showToast('Task required', true); return; }
+          t.task = val;
+          const nd = document.getElementById('edvDate').value;
+          if (nd) { t.custom = nd; t.date = nd; }
+          t.status = document.getElementById('edvStatus').value;
+          if (t.status !== 'Pending') delete t.reminder;
+          saveState(); closeModal(); renderMainContent(); showToast('Deliverable updated', false);
+        });
+      }
+
+      function openPmSentBackModal(t) {
+        openModal('PM Sent Back — Assign Task',
+          '<div class="space-y-3">' +
+            '<p class="text-xs text-slate-600">Who should handle <strong>' + esc(t.project) + '</strong> — ' + esc(t.task) + '?</p>' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Assign To</label><select id="sbAssignee" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option value="Executive">Executive (' + esc(t.executive) + ') — mark done manually</option><option value="Rohit">Developer — Rohit (enter deadline)</option></select></div>' +
+            '<div id="sbDeadlineWrap" class="hidden"><label class="block text-[11px] font-semibold text-slate-500 mb-1">Rohit Deadline Date *</label><input id="sbDeadline" type="date" value="' + TODAY_ISO + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+            '<div class="pt-3 flex justify-end gap-2"><button id="sbCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="sbCreate" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Create Task</button></div>' +
+          '</div>'
+        );
+        const sel = document.getElementById('sbAssignee');
+        const wrap = document.getElementById('sbDeadlineWrap');
+        sel.addEventListener('change', function () { wrap.classList.toggle('hidden', sel.value !== 'Rohit'); });
+        document.getElementById('sbCancel').addEventListener('click', closeModal);
+        document.getElementById('sbCreate').addEventListener('click', function () {
+          t.status = 'Done';
+          delete t.reminder;
+          const isRohit = sel.value === 'Rohit';
+          const deadline = isRohit ? (document.getElementById('sbDeadline').value || TODAY_ISO) : TODAY_ISO;
+          state.calendarTasks.push({
+            id: uid('c'), date: deadline, orig: deadline, custom: deadline,
+            day: new Date(deadline + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' }),
+            task: isRohit ? 'Content task (Rohit): ' + t.task : 'Content task (Executive): ' + t.task,
+            project: t.project, pm: t.pm, executive: isRohit ? 'Rohit' : t.executive, status: 'Pending'
+          });
+          saveState(); closeModal(); renderMainContent();
+          showToast(isRohit ? 'Moved to Rohit on ' + formatSheetDate(deadline) : 'Assigned to Executive (mark Done manually)', false);
+        });
       }
 
       function findTask(id) { return state.calendarTasks.find(function (t) { return t.id === id; }); }
 
       function bindTaskTools(el) {
-        function each(attr, ev, fn) { el.querySelectorAll('[data-' + attr + ']').forEach(function (n) { n.addEventListener(ev, function () { const t = findTask(n.dataset[attr]); if (t) { fn(t, n); renderMainContent(); } }); }); }
+        function each(attr, ev, fn) {
+          el.querySelectorAll('[data-' + attr + ']').forEach(function (n) {
+            n.addEventListener(ev, function () {
+              const t = findTask(n.dataset[attr]);
+              if (t) { fn(t, n); saveState(); renderMainContent(); }
+            });
+          });
+        }
         each('date', 'change', function (t, n) { if (n.value) { t.custom = n.value; t.date = n.value; } });
         each('remind', 'click', function (t) {
-          t.reminder = { count: 0, next: Date.now() + DAY_MS };
+          t.reminder = { who: 'PM', count: 0, next: Date.now() + DAY_MS };
           if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
           showPopup('Reminder set', t.project + ': ' + t.task + '. First follow-up in 24 hours.', [['OK']]);
+        });
+        each('cr-received', 'click', function (t) {
+          t.contentStage = 'sent_to_pm';
+          t.reminder = { who: 'PM', count: 0, next: Date.now() + DAY_MS };
+          showPopup('Sent to PM', 'Follow-up timer started: 3 reminders to PM (' + t.pm + ') every 24 hours.', [['OK']]);
+        });
+        each('cr-back', 'click', function (t) { openPmSentBackModal(t); });
+        each('edit-deliv', 'click', function (t) { openEditDeliverableModal(t); });
+        each('del-deliv', 'click', function (t) {
+          state.calendarTasks = state.calendarTasks.filter(function (x) { return x.id !== t.id; });
+          showToast('Deliverable deleted', false);
         });
         each('stop', 'click', function (t) { delete t.reminder; });
       }
@@ -1013,20 +1159,30 @@
 
       function checkReminders() {
         if (document.getElementById('fuPopup')) return;
-        const t = state.calendarTasks.find(function (x) { return x.reminder && x.status === 'Pending' && isLive(x.project) && Date.now() >= Math.max(x.reminder.next, x.reminder.snooze || 0); });
+        state.calendarTasks.forEach(function (x) {
+          if (isContentTask(x) && x.status === 'Pending' && isLive(x.project) && (!x.contentStage || x.contentStage === 'pending') && x.date < TODAY_ISO && !x.reminder) {
+            x.reminder = { who: "Rupali Ma'am", count: 0, next: Date.now() };
+          }
+        });
+        const t = state.calendarTasks.find(function (x) {
+          return x.reminder && x.status === 'Pending' && isLive(x.project) && Date.now() >= Math.max(x.reminder.next, x.reminder.snooze || 0);
+        });
         if (!t) return;
+        const who = t.reminder.who || 'PM';
         const label = t.project + ': ' + t.task;
         if (t.reminder.count >= 3) {
           t.status = 'Work Hold';
           delete t.reminder;
-          renderMainContent();
-          showPopup('Task put on hold', label + '. No reply 24 hours after the third follow-up.', [['OK']]);
+          saveState(); renderMainContent();
+          showPopup('Task put on hold', label + '. No reply 24 hours after the third follow-up to ' + who + '.', [['OK']]);
           return;
         }
         const n = t.reminder.count + 1;
-        if ('Notification' in window && Notification.permission === 'granted') new Notification('Follow-up ' + n + ' of 3 due', { body: label });
-        showPopup('Follow-up ' + n + ' of 3 due', label + '. Email the PM again.', [
-          ['Follow-up sent', function () { t.reminder = { count: n, next: Date.now() + DAY_MS }; }],
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('Follow-up ' + n + ' of 3 due (' + who + ')', { body: label });
+        }
+        showPopup('Follow-up ' + n + ' of 3 due (' + who + ')', label + '. Send reminder to ' + who + '.', [
+          ['Follow-up sent', function () { t.reminder = { who: who, count: n, next: Date.now() + DAY_MS }; }],
           ['Reply received', function () { delete t.reminder; }],
           ['Remind in 1 hour', function () { t.reminder.snooze = Date.now() + DAY_MS / 24; }]
         ]);
@@ -1047,7 +1203,7 @@
             '<tbody class="divide-y divide-slate-100">' +
               items.map(function (t) {
                 const isToday = t.date === TODAY_ISO;
-                return '<tr class="' + calTone(t, isToday ? 'bg-blue-50/70' : 'hover:bg-slate-50') + '"><td class="px-4 py-2.5 font-semibold">' + esc(t.date) + (isToday ? ' <span class="text-[10px] text-blue-600 font-bold">(TODAY)</span>' : '') + '</td><td class="px-4 py-2.5 text-slate-500">' + esc(t.day) + '</td><td class="px-4 py-2.5 font-medium text-slate-900">' + esc(t.task) + taskTools(t) + '</td><td class="px-4 py-2.5 text-slate-600 truncate">' + esc(t.project) + '</td><td class="px-4 py-2.5"><select data-cal-status="' + t.id + '" class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Pending', 'Done', 'Work Hold'].map(function (o) { return '<option' + (t.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td></tr>';
+                return '<tr class="' + calTone(t, isToday ? 'bg-blue-50/70' : 'hover:bg-slate-50') + '"><td class="px-4 py-2.5 font-semibold whitespace-nowrap">' + esc(formatSheetDate(t.date)) + (isToday ? ' <span class="text-[10px] text-blue-600 font-bold">(TODAY)</span>' : '') + '</td><td class="px-4 py-2.5 text-slate-500">' + esc(t.day) + '</td><td class="px-4 py-2.5 font-medium text-slate-900">' + esc(t.task) + taskTools(t) + '</td><td class="px-4 py-2.5 text-slate-600 truncate">' + esc(t.project) + '</td><td class="px-4 py-2.5"><select data-cal-status="' + t.id + '" class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Pending', 'Done', 'Work Hold'].map(function (o) { return '<option' + (t.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td></tr>';
               }).join('') +
             '</tbody></table></div></div>';
         } else {
@@ -1061,7 +1217,7 @@
             const isToday = dt === TODAY_ISO;
             return '<div class="bg-white rounded-2xl border ' + (isToday ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200') + ' shadow-sm overflow-hidden">' +
               '<div class="px-4 py-2.5 ' + (isToday ? 'bg-blue-50 text-blue-900' : 'bg-slate-50 text-slate-800') + ' border-b border-slate-100 flex items-center justify-between text-xs font-bold">' +
-                '<span>' + esc(dt) + ' (' + esc(g.day) + ')' + (isToday ? ' — TODAY' : '') + '</span><span class="text-[11px] font-medium text-slate-500">' + g.rows.length + ' task(s)</span>' +
+                '<span>' + esc(formatSheetDate(dt)) + ' (' + esc(g.day) + ')' + (isToday ? ' — TODAY' : '') + '</span><span class="text-[11px] font-medium text-slate-500">' + g.rows.length + ' task(s)</span>' +
               '</div><div class="divide-y divide-slate-100">' +
                 g.rows.map(function (t) {
                   return '<div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ' + calTone(t, 'hover:bg-slate-50') + '">' +
@@ -1122,7 +1278,6 @@
 
       function renderAutomation() {
         const eodText = buildEODReportText();
-        const mailtoHref = 'mailto:' + REPORT_EMAIL + '?subject=' + encodeURIComponent('SEO CRM EOD Report — ' + TODAY_ISO) + '&body=' + encodeURIComponent(eodText);
         const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
 
         return '<div class="space-y-6 fade-in">' +
@@ -1176,7 +1331,7 @@
             '</div>' +
             '<div class="grid grid-cols-3 gap-3">' +
               '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Health</label><select id="edStatus" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Red', 'Yellow', 'Green'].map(function (o) { return '<option' + (p.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Lifecycle</label><select id="edLifecycle" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Active', 'On Hold', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
+              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Lifecycle</label><select id="edLifecycle" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
               '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Hold Date</label><input id="edHoldDate" type="date" value="' + esc(p.holdDate || '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
             '</div>' +
             '<div class="grid grid-cols-3 gap-3">' +
@@ -1339,6 +1494,8 @@
           document.getElementById('projExecFilter').addEventListener('change', function (e) { projExecFilter = e.target.value; renderMainContent(); });
           document.getElementById('projShowHold').addEventListener('change', function (e) { projShowSuppressed = e.target.checked; renderMainContent(); });
           document.getElementById('projAddBtn').addEventListener('click', openNewProjectModal);
+          const ccBtn = document.getElementById('sendColourCodeBtn');
+          if (ccBtn) ccBtn.addEventListener('click', openColourCodeEmailModal);
           el.querySelectorAll('[data-edit-proj]').forEach(function (btn) {
             btn.addEventListener('click', function () { openProjectDrawer(btn.getAttribute('data-edit-proj')); });
           });
@@ -1486,7 +1643,7 @@
           Object.keys(cols).forEach(function (k) {
             const v = at[k] < 0 ? '' : cell(r[at[k]]);
             if (k === 'domain' || !v) return;
-            if (k === 'lifecycle' && (['Active', 'On Hold', 'Closed'].indexOf(v) < 0 || (state.synced && p.lifecycle !== sentLife(p)))) return;
+            if (k === 'lifecycle' && (['Active', 'On Hold', 'Paused', 'Closed'].indexOf(v) < 0 || (state.synced && p.lifecycle !== sentLife(p)))) return;
             if (k === 'status') { const m = v.match(/red|yellow|green/i); if (m) p.status = m[0][0].toUpperCase() + m[0].slice(1).toLowerCase(); return; }
             p[k] = v;
           });
@@ -1499,7 +1656,6 @@
       /* Same columns as the Apps Script report: A date, C task, D project, G status; data from row 3 */
       function mergeSheetCalendar(rows) {
         let n = 0;
-        // drop the built-in sample tasks so they don't duplicate Sheet rows
         if (rows.length > 2) state.calendarTasks = state.calendarTasks.filter(function (t) { return t.isWeeklyCR || !/^c\d+$/.test(t.id); });
         rows.slice(2).forEach(function (r) {
           const date = sheetDate(r[0]);
@@ -1619,7 +1775,7 @@
         renderNav();
         renderMainContent();
 
-        document.getElementById('todayPill').textContent = 'Today: ' + TODAY_ISO;
+        document.getElementById('todayPill').textContent = 'Today: ' + formatSheetDate(TODAY_ISO);
         document.getElementById('pageSubtitle').textContent = NAV_ITEMS[0].sub;
         document.getElementById('syncSheetBtn').addEventListener('click', function () { syncWithSheet(true); });
         checkReminders();
