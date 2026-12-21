@@ -906,11 +906,14 @@
         '</div>';
       }
 
+      let wfShowArchived = false;
+      function isArchived(chk) { return chk.steps.length > 0 && chk.steps.every(function (st) { return st.done; }); }
+
       function renderWorkflows() {
         return '<div class="space-y-5 fade-in">' +
-          '<div class="flex items-center justify-between gap-2"><p class="text-xs text-slate-600">Pre-loaded onboarding checklists with progress bars.</p><button id="addWfBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ New Workflow</button></div>' +
+          '<div class="flex items-center justify-between gap-2"><p class="text-xs text-slate-600">Pre-loaded onboarding checklists with progress bars.</p><button id="wfArchiveBtn" class="ml-auto px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' + (wfShowArchived ? 'Back to active workflows' : 'Archived (' + state.checklists.filter(isArchived).length + ')') + '</button><button id="addWfBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ New Workflow</button></div>' +
           '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
-            state.checklists.map(function (chk) {
+            state.checklists.filter(function (chk) { return isArchived(chk) === wfShowArchived; }).map(function (chk) {
               const done = chk.steps.filter(function (s) { return s.done; }).length;
               const pct = chk.steps.length ? Math.round((done / chk.steps.length) * 100) : 0;
               const complete = chk.steps.length > 0 && done === chk.steps.length;
@@ -932,10 +935,18 @@
         '</div>';
       }
 
+      let calShowAll = false;
+      function calTone(t, normal) {
+        if (t.status === 'Done') return 'bg-emerald-100 border-l-4 border-emerald-600';
+        if (t.status === 'Pending' && t.date < TODAY_ISO) return 'bg-rose-100 border-l-4 border-rose-600';
+        return normal;
+      }
+
       function renderCalendar() {
         const items = state.calendarTasks.filter(function (t) {
-          if (!calShowSuppressed && isActivitySuppressed(t.project, t.date)) return false;
-          if (calStatusFilter !== 'All' && t.status !== calStatusFilter) return false;
+          if (!calShowAll && !calShowSuppressed && isActivitySuppressed(t.project, t.date)) return false;
+          if (calStatusFilter !== 'All') return t.status === calStatusFilter;
+          if (!calShowAll && t.status === 'Done' && t.date !== TODAY_ISO) return false;
           return true;
         }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
 
@@ -946,7 +957,7 @@
             '<tbody class="divide-y divide-slate-100">' +
               items.map(function (t) {
                 const isToday = t.date === TODAY_ISO;
-                return '<tr class="' + (isToday ? 'bg-blue-50/70' : 'hover:bg-slate-50') + '"><td class="px-4 py-2.5 font-semibold">' + esc(t.date) + (isToday ? ' <span class="text-[10px] text-blue-600 font-bold">(TODAY)</span>' : '') + '</td><td class="px-4 py-2.5 text-slate-500">' + esc(t.day) + '</td><td class="px-4 py-2.5 font-medium text-slate-900">' + esc(t.task) + '</td><td class="px-4 py-2.5 text-slate-600 truncate">' + esc(t.project) + '</td><td class="px-4 py-2.5"><select data-cal-status="' + t.id + '" class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Pending', 'Done', 'Work Hold'].map(function (o) { return '<option' + (t.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td></tr>';
+                return '<tr class="' + calTone(t, isToday ? 'bg-blue-50/70' : 'hover:bg-slate-50') + '"><td class="px-4 py-2.5 font-semibold">' + esc(t.date) + (isToday ? ' <span class="text-[10px] text-blue-600 font-bold">(TODAY)</span>' : '') + '</td><td class="px-4 py-2.5 text-slate-500">' + esc(t.day) + '</td><td class="px-4 py-2.5 font-medium text-slate-900">' + esc(t.task) + '</td><td class="px-4 py-2.5 text-slate-600 truncate">' + esc(t.project) + '</td><td class="px-4 py-2.5"><select data-cal-status="' + t.id + '" class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Pending', 'Done', 'Work Hold'].map(function (o) { return '<option' + (t.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td></tr>';
               }).join('') +
             '</tbody></table></div></div>';
         } else {
@@ -963,7 +974,7 @@
                 '<span>' + esc(dt) + ' (' + esc(g.day) + ')' + (isToday ? ' — TODAY' : '') + '</span><span class="text-[11px] font-medium text-slate-500">' + g.rows.length + ' task(s)</span>' +
               '</div><div class="divide-y divide-slate-100">' +
                 g.rows.map(function (t) {
-                  return '<div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-slate-50">' +
+                  return '<div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ' + calTone(t, 'hover:bg-slate-50') + '">' +
                     '<div><p class="font-semibold text-slate-900">' + esc(t.task) + '</p><p class="text-[11px] text-slate-500">' + esc(t.project) + ' • PM: ' + esc(t.pm) + ' • Exec: ' + esc(t.executive) + '</p></div>' +
                     '<select data-cal-status="' + t.id + '" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold shrink-0">' + ['Pending', 'Done', 'Work Hold'].map(function (o) { return '<option' + (t.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' +
                   '</div>';
@@ -975,6 +986,7 @@
         return '<div class="space-y-4 fade-in">' +
           '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">' +
             '<div class="flex flex-wrap items-center gap-2">' +
+              '<button id="calAllBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white">' + (calShowAll ? 'Show pending & today only' : 'Show all tasks') + ' </button>' +
               '<button id="calGroupedBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'grouped' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Grouped by Date</button>' +
               '<button id="calTableBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'table' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Aligned Table</button>' +
               '<select id="calStatusSel" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All', 'Pending', 'Done', 'Work Hold'].map(function (o) { return '<option value="' + o + '"' + (calStatusFilter === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' +
@@ -984,6 +996,11 @@
           '</div>' +
           '<div class="space-y-4">' + body + '</div>' +
         '</div>';
+      }
+
+      function emailSelect(id, options, value) {
+        const list = options.indexOf(value) < 0 ? [value].concat(options) : options;
+        return '<select id="' + id + '" aria-label="' + id.slice(2) + '" class="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white">' + list.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
       }
 
       function renderEmails() {
@@ -1000,9 +1017,9 @@
 
         return '<div class="space-y-5 fade-in">' +
           '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label><input id="evProject" value="' + esc(emailVars.project) + '" class="w-full px-3 py-1.5 rounded-lg border border-slate-200" /></div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label><input id="evPm" value="' + esc(emailVars.pm) + '" class="w-full px-3 py-1.5 rounded-lg border border-slate-200" /></div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label><input id="evExec" value="' + esc(emailVars.exec) + '" class="w-full px-3 py-1.5 rounded-lg border border-slate-200" /></div>' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label>' + emailSelect('evProject', state.projects.map(function (p) { return p.domain; }), emailVars.project) + '</div>' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label>' + emailSelect('evPm', PM_OPTIONS, emailVars.pm) + '</div>' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label>' + emailSelect('evExec', EXEC_OPTIONS, emailVars.exec) + '</div>' +
             '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Date</label><input id="evDate" value="' + esc(emailVars.date) + '" class="w-full px-3 py-1.5 rounded-lg border border-slate-200" /></div>' +
           '</div>' +
           '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
@@ -1255,12 +1272,16 @@
         } else if (activeTab === 'workflows') {
           el.innerHTML = renderWorkflows();
           document.getElementById('addWfBtn').addEventListener('click', openNewWorkflowModal);
+          document.getElementById('wfArchiveBtn').addEventListener('click', function () { wfShowArchived = !wfShowArchived; renderMainContent(); });
           el.querySelectorAll('input[data-chk]').forEach(function (cb) {
             cb.addEventListener('change', function () {
               const chk = state.checklists.find(function (x) { return x.id === cb.getAttribute('data-chk'); });
               if (chk) {
                 const st = chk.steps.find(function (s) { return s.id === cb.getAttribute('data-step'); });
-                if (st) { st.done = cb.checked; saveState(); renderMainContent(); }
+                if (st) {
+                  st.done = cb.checked; saveState(); renderMainContent();
+                  if (isArchived(chk)) showToast(chk.name + ' completed and archived', false);
+                }
               }
             });
           });
@@ -1284,6 +1305,7 @@
           el.querySelectorAll('[data-del-hol]').forEach(function (b) { b.addEventListener('click', function () { delete state.holidays[b.dataset.delHol]; renderMainContent(); }); });
           document.getElementById('calGroupedBtn').addEventListener('click', function () { calViewMode = 'grouped'; renderMainContent(); });
           document.getElementById('calTableBtn').addEventListener('click', function () { calViewMode = 'table'; renderMainContent(); });
+          document.getElementById('calAllBtn').addEventListener('click', function () { calShowAll = !calShowAll; calStatusFilter = 'All'; renderMainContent(); });
           document.getElementById('calStatusSel').addEventListener('change', function (e) { calStatusFilter = e.target.value; renderMainContent(); });
           document.getElementById('calShowHold').addEventListener('change', function (e) { calShowSuppressed = e.target.checked; renderMainContent(); });
           document.getElementById('addDelivBtn').addEventListener('click', openNewDeliverableModal);
@@ -1296,7 +1318,9 @@
         } else if (activeTab === 'emails') {
           el.innerHTML = renderEmails();
           ['evProject', 'evPm', 'evExec', 'evDate'].forEach(function (id) {
-            document.getElementById(id).addEventListener('input', function () {
+            document.getElementById(id).addEventListener(id === 'evDate' ? 'change' : 'input', function () {
+              const picked = id === 'evProject' && findProjectByDomain(document.getElementById('evProject').value);
+              if (picked) { document.getElementById('evPm').value = picked.pm; document.getElementById('evExec').value = picked.exec; }
               emailVars.project = document.getElementById('evProject').value;
               emailVars.pm = document.getElementById('evPm').value;
               emailVars.exec = document.getElementById('evExec').value;
