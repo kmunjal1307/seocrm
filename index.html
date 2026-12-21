@@ -462,15 +462,119 @@
       }
 
       /* Navigation & Shell */
+      /* Holidays, recurring tasks and onboarding */
+      const ONBOARDING = [
+        ['Ask PM for website login credentials (remind every 24h)', 0], ['Create off-page Gmail and update credentials sheet', 0],
+        ['Email executive off-page login and guidelines', 0], ['Check GA, GSC and Bing Webmaster Tools', 2],
+        ['Request Analytics/GSC access', 2], ['Send keyword analysis report', 1], ['Start off-page work', 1],
+        ['Send content request on keyword approval', 3], ['Send initial file (ranking, meta content, URL mapping)', 4],
+        ['Upload and implement approved meta content', 6], ['Send web content request', 7]
+      ];
+
+      function holidayShift(iso) {
+        if (!state.holidays[iso]) return iso;
+        let d = iso;
+        while (state.holidays[d] || new Date(d + 'T12:00:00').getDay() % 6 === 0) d = addDays(d, -1);
+        return d;
+      }
+      function mondayOf(iso) { return addDays(iso, -((new Date(iso + 'T12:00:00').getDay() + 6) % 7)); }
+      function taskKind(text) {
+        if (/off-page|checklist/i.test(text)) return '';
+        if (/line ?up/i.test(text)) return 'lineup';
+        if (/content request|\bCR\b/i.test(text)) return 'cr';
+        if (/monthly report|\bMPR\b/i.test(text)) return 'mpr';
+        if (/DC report|15.?day/i.test(text)) return 'dc';
+        return '';
+      }
+
+      function addOnboarding(p) {
+        const chk = { id: uid('wf'), name: 'Onboarding: ' + p.domain, projectDomain: p.domain, steps: [] };
+        ONBOARDING.forEach(function (o) {
+          const step = { id: uid('st'), text: o[0], done: false };
+          chk.steps.push(step);
+          const date = addDays(TODAY_ISO, o[1]);
+          state.calendarTasks.push({ id: uid('w'), date: date, orig: date, task: o[0], project: p.domain, pm: p.pm, executive: p.exec, status: 'Pending', wf: chk.id, step: step.id, sync: false });
+        });
+        state.checklists.unshift(chk);
+      }
+
+      function schedule() {
+        state.team = state.team || { manager: [], exec: [], smo: ['Kartikey'], ppc: [] };
+        state.holidays = state.holidays || { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' };
+        const tasks = state.calendarTasks.filter(function (t) { return !t.isWeeklyCR && !(t.id.indexOf('a_') === 0 && t.status === 'Pending'); });
+
+        function add(kind, project, date, text, p) {
+          const id = 'a_' + kind + '_' + normalizeDomain(project) + '_' + date;
+          const exists = tasks.some(function (t) {
+            return t.id === id || (!t.wf && taskKind(t.task) === kind && normalizeDomain(t.project) === normalizeDomain(project) && mondayOf(t.orig || t.date) === mondayOf(date));
+          });
+          if (!exists) tasks.push({ id: id, date: date, orig: date, task: text, project: project, pm: p ? p.pm : '-', executive: p ? p.exec : '-', status: 'Pending' });
+        }
+        for (let i = 0; i < 70; i++) {
+          const d = addDays(TODAY_ISO, i);
+          const day = new Date(d + 'T12:00:00');
+          if (day.getDay() === 5) add('lineup', 'All projects', d, 'Create next week reporting lineup and send to Rupali Mam');
+          const last = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+          state.projects.forEach(function (p) {
+            if (p.lifecycle !== 'Active') return;
+            [['mpr', 'Monthly report (MPR) due'], ['dc', '15-day / DC report due'], ['cr', 'Send Content Request (CR)']].forEach(function (k) {
+              if (Math.min(dayNum(p[k[0]]), last) === day.getDate()) add(k[0], p.domain, d, k[1], p);
+            });
+          });
+        }
+
+        tasks.forEach(function (t) {
+          const chk = t.wf && state.checklists.find(function (c) { return c.id === t.wf; });
+          const step = chk && chk.steps.find(function (x) { return x.id === t.step; });
+          if (step) {
+            if (step.done !== t.sync) t.status = step.done ? 'Done' : 'Pending';
+            else step.done = t.status === 'Done';
+            t.sync = step.done;
+          }
+          t.orig = t.orig || t.date;
+          if (t.status === 'Pending') {
+            let date = !t.wf && taskKind(t.task) === 'cr' ? mondayOf(t.orig) : t.orig;
+            date = holidayShift(date);
+            if (t.wf && date < TODAY_ISO) date = t.orig;
+            t.date = date;
+          }
+          t.day = new Date(t.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+        });
+        state.calendarTasks = tasks;
+        saveState();
+      }
+
+      function holidayPanel() {
+        return '<div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 text-xs"><h3 class="font-bold mb-1">Holidays and leave</h3><p class="text-slate-500 mb-2">Pending tasks on these dates move to the working day before.</p><div class="flex flex-wrap gap-2 items-center">' +
+          Object.keys(state.holidays).sort().map(function (d) { return '<span class="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200">' + shortDate(d) + ' ' + esc(state.holidays[d]) + ' <button data-del-hol="' + d + '" aria-label="Remove holiday">×</button></span>'; }).join('') +
+          '<input type="date" id="holDate" aria-label="Holiday date" class="px-2 py-1 rounded-lg border border-slate-200"><input id="holName" placeholder="Holiday name" class="px-2 py-1 rounded-lg border border-slate-200"><button id="holAdd" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-semibold">Add</button></div></div>';
+      }
+
+      let reordering = false;
+      function orderedNav() {
+        const order = state.navOrder || [];
+        return NAV_ITEMS.slice().sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); });
+      }
+
       function renderNav() {
         const container = document.getElementById('navContainer');
-        container.innerHTML = NAV_ITEMS.map(function (item) {
+        container.innerHTML = '<button id="reorderBtn" class="w-full text-right px-3 py-1 text-[11px] font-semibold text-slate-300 hover:text-white">' + (reordering ? 'Done' : '⇅ Reorder') + '</button>' + orderedNav().map(function (item) {
           const active = activeTab === item.id;
           return '<button data-nav="' + item.id + '" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left ' + (active ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:bg-slate-800 hover:text-white') + '">' +
             '<span class="text-sm">' + item.icon + '</span>' +
             '<span class="truncate">' + esc(item.label) + '</span>' +
-          '</button>';
+          '</button>' + (reordering ? '<div class="flex justify-end gap-2 text-slate-300 text-xs"><button data-move="' + item.id + '" data-dir="-1" class="px-3 py-1" aria-label="Move up">▲</button><button data-move="' + item.id + '" data-dir="1" class="px-3 py-1" aria-label="Move down">▼</button></div>' : '');
         }).join('');
+        document.getElementById('reorderBtn').addEventListener('click', function () { reordering = !reordering; renderNav(); });
+        container.querySelectorAll('[data-move]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const ids = orderedNav().map(function (n) { return n.id; });
+            const i = ids.indexOf(b.dataset.move), j = i + Number(b.dataset.dir);
+            if (j < 0 || j >= ids.length) return;
+            ids[i] = ids[j]; ids[j] = b.dataset.move;
+            state.navOrder = ids; saveState(); renderNav();
+          });
+        });
         container.querySelectorAll('button[data-nav]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             switchTab(btn.getAttribute('data-nav'));
@@ -809,7 +913,9 @@
             state.checklists.map(function (chk) {
               const done = chk.steps.filter(function (s) { return s.done; }).length;
               const pct = chk.steps.length ? Math.round((done / chk.steps.length) * 100) : 0;
-              return '<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">' +
+              const complete = chk.steps.length > 0 && done === chk.steps.length;
+              return '<div class="rounded-2xl border shadow-sm overflow-hidden flex flex-col ' + (complete ? 'bg-emerald-50 border-emerald-500 border-2' : 'bg-white border-slate-200') + '">' +
+                (complete ? '<div class="bg-emerald-600 text-white text-xs font-bold px-5 py-2">✓ Completed: all tasks done</div>' : '') +
                 '<div class="px-5 py-4 border-b border-slate-100">' +
                   '<div class="flex items-center justify-between"><div><h3 class="text-sm font-bold text-slate-900">' + esc(chk.name) + '</h3><p class="text-[11px] text-slate-500">' + esc(chk.projectDomain) + ' • ' + done + '/' + chk.steps.length + ' done</p></div><span class="text-xs font-bold text-blue-600">' + pct + '%</span></div>' +
                   '<div class="w-full h-1.5 rounded-full bg-slate-100 mt-3 overflow-hidden"><div class="h-full bg-blue-600 rounded-full" style="width:' + pct + '%"></div></div>' +
@@ -1036,9 +1142,10 @@
             kw: Number(document.getElementById('npKw').value) || 10,
             status: 'Yellow', cr: 1, dc: 15, mpr: 25, nextAction: 'Begin onboarding', lifecycle: 'Active', holdDate: ''
           });
+          addOnboarding(state.projects[0]);
           saveState();
           closeModal();
-          switchTab('projects');
+          switchTab(activeTab === 'lineup' ? 'lineup' : 'workflows');
           showToast('Created ' + domain, false);
         });
       }
@@ -1095,6 +1202,7 @@
       /* Main Render & Event Binding */
       function renderMainContent() {
         const el = document.getElementById('mainContent');
+        schedule();
         if (activeTab === 'dashboard') {
           el.innerHTML = renderDashboard();
           document.getElementById('dashTestPopupBtn').addEventListener('click', function () { trigger930ReminderPopup(true); });
@@ -1166,7 +1274,14 @@
             });
           });
         } else if (activeTab === 'calendar') {
-          el.innerHTML = renderCalendar();
+          el.innerHTML = holidayPanel() + renderCalendar();
+          document.getElementById('holAdd').addEventListener('click', function () {
+            const d = document.getElementById('holDate').value;
+            if (!d) { showToast('Pick a date', true); return; }
+            state.holidays[d] = document.getElementById('holName').value.trim() || 'Holiday';
+            renderMainContent();
+          });
+          el.querySelectorAll('[data-del-hol]').forEach(function (b) { b.addEventListener('click', function () { delete state.holidays[b.dataset.delHol]; renderMainContent(); }); });
           document.getElementById('calGroupedBtn').addEventListener('click', function () { calViewMode = 'grouped'; renderMainContent(); });
           document.getElementById('calTableBtn').addEventListener('click', function () { calViewMode = 'table'; renderMainContent(); });
           document.getElementById('calStatusSel').addEventListener('change', function (e) { calStatusFilter = e.target.value; renderMainContent(); });
@@ -1275,7 +1390,7 @@
           if (!date || !task) return;
           const project = cell(r[3]) || 'All projects';
           let t = state.calendarTasks.find(function (x) {
-            return x.date === date && normalizeDomain(x.project) === normalizeDomain(project) && x.task.toLowerCase() === task.toLowerCase();
+            return (x.orig || x.date) === date && normalizeDomain(x.project) === normalizeDomain(project) && x.task.toLowerCase() === task.toLowerCase();
           });
           if (!t) {
             const p = findProjectByDomain(project);
