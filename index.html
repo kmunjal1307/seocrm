@@ -1198,11 +1198,19 @@
 
       function isWaiting(t) { return t.status === ST_PFR || t.status === ST_PFP; }
 
+      function isContentWork(t) { return !t.follow && isContentTask(t); }
+
       function statusChoices(t) {
         const out = ['Pending'];
-        if (t.date < TODAY_ISO || t.status === ST_PFR || t.status === ST_REC || t.status === ST_PFP) out.push(ST_PFR);
-        if (t.status === ST_PFR || t.status === ST_PFP) out.push(ST_PFP);
-        if (t.status === ST_PFP || t.status === ST_REC) out.push(ST_REC);
+        if (isContentWork(t)) {
+          // content: Rupali Ma'am first, then PM, then received
+          if (t.date < TODAY_ISO || t.status === ST_PFR || t.status === ST_PFP || t.status === ST_REC) out.push(ST_PFR);
+          if (t.status === ST_PFR || t.status === ST_PFP || t.status === ST_REC) out.push(ST_PFP);
+          if (t.status === ST_PFP || t.status === ST_REC) out.push(ST_REC);
+        } else {
+          // every other task: approval comes from PM
+          out.push(ST_PFP);
+        }
         out.push('Done', 'Work Hold');
         return out.indexOf(t.status) < 0 ? out.concat(t.status) : out;
       }
@@ -1365,7 +1373,7 @@
         if ('Notification' in window && Notification.permission === 'granted') new Notification('Follow-up ' + n + ' of 3 due (' + who + ')', { body: label });
         showPopup('Follow-up ' + n + ' of 3 due (' + who + ')', label + '. Send your reminder to ' + who + '.', [
           ['Follow-up sent', function () { t.reminder = { who: who, count: n, next: Date.now() + DAY_MS }; saveState(); }],
-          [who === 'PM' ? 'Content received from PM' : 'Email received: Pending from PM', function () { setTaskStatus(t, who === 'PM' ? ST_REC : ST_PFP); }],
+          [who !== 'PM' ? 'Email received: Pending from PM' : isContentWork(t) ? 'Content received from PM' : 'Approval received: Done', function () { setTaskStatus(t, who !== 'PM' ? ST_PFP : isContentWork(t) ? ST_REC : 'Done'); }],
           ['Remind in 1 hour', function () { t.reminder.snooze = Date.now() + DAY_MS / 24; saveState(); }]
         ]);
       }
