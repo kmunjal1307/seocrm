@@ -199,7 +199,66 @@
         });
       }
 
-      function initProfileCard(signedInUser) {
+      function function profileStorageKey(user) {
+  const email = user && user.email ? String(user.email).trim().toLowerCase() : 'default';
+  return PROFILE_PHOTO_KEY + '_' + email;
+}
+
+function initProfileCard(signedInUser) {
+  if (signedInUser) currentUser = signedInUser;
+  const user = currentUser;
+
+  const nameEl = document.getElementById('profileDisplayName');
+  const avatarEl = document.getElementById('profileAvatarImg');
+  const inputEl = document.getElementById('profilePhotoInput');
+  const removeBtn = document.getElementById('removeProfilePhotoBtn');
+  if (!nameEl || !avatarEl || !inputEl) return;
+
+  const key = profileStorageKey(user);
+  const savedPhoto = localStorage.getItem(key) || localStorage.getItem(PROFILE_PHOTO_KEY);
+
+  nameEl.textContent = (user && user.name) || 'Kirti Munjal';
+  avatarEl.src = savedPhoto || (user && user.picture) || DEFAULT_AVATAR_SRC;
+  if (removeBtn) removeBtn.classList.toggle('hidden', !savedPhoto);
+
+  // Clone once to avoid stacking duplicate listeners across re-inits
+  const freshInput = inputEl.cloneNode(true);
+  inputEl.parentNode.replaceChild(freshInput, inputEl);
+
+  freshInput.addEventListener('change', async function (e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 160);
+      try {
+        localStorage.setItem(key, dataUrl);
+        localStorage.setItem(PROFILE_PHOTO_KEY, dataUrl);
+      } catch (storageErr) {
+        showToast('Storage full — showing photo for this session only', true);
+      }
+      avatarEl.src = dataUrl;
+      if (removeBtn) removeBtn.classList.remove('hidden');
+      showToast('Profile photo updated', false);
+    } catch (err) {
+      console.error('Avatar upload failed:', err);
+      showToast('Unsupported image format (try JPG or PNG)', true);
+    } finally {
+      freshInput.value = '';
+    }
+  });
+
+  if (removeBtn) {
+    removeBtn.onclick = function () {
+      localStorage.removeItem(key);
+      localStorage.removeItem(PROFILE_PHOTO_KEY);
+      avatarEl.src = (user && user.picture) || DEFAULT_AVATAR_SRC;
+      removeBtn.classList.add('hidden');
+      showToast('Profile photo removed', false);
+    };
+  }
+}
+(signedInUser) {
         if (signedInUser) currentUser = signedInUser;
         const user = currentUser;
         const nameEl = document.getElementById('profileDisplayName');
