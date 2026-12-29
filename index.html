@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SEO Operations &amp; Workflow CRM Dashboard</title>
+    <link rel="icon" href="./assets/seo-crm-logo.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,13 +32,13 @@
 <body class="bg-[#f8fafc] text-slate-900 min-h-screen overflow-x-hidden">
   <div id="authGate" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full text-center space-y-4">
-      <h1 class="text-xl font-bold text-slate-900">SEO Workflow CRM</h1>
+      <img src="./assets/seo-crm-logo.png" alt="SEO Crm logo" class="w-14 h-14 mx-auto rounded-xl bg-slate-50 p-1.5 object-contain border border-slate-200" />
+      <h1 class="text-xl font-bold text-slate-900">SEO Crm</h1>
       <p class="text-sm text-slate-500">Sign in with Google to open your personal workspace and synced sheet.</p>
       <div id="googleSignInBtn" class="flex justify-center pt-2"></div>
       <p id="authError" class="text-xs text-red-600 hidden"></p>
     </div>
   </div>
-
   <!-- App Shell -->
   <div class="flex min-h-screen w-full max-w-full">
     <!-- Mobile Sidebar Backdrop -->
@@ -45,21 +46,38 @@
 
     <!-- Sidebar -->
     <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-[#0f172a] text-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out shadow-xl">
-      <div class="px-5 py-5 border-b border-slate-800 flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white font-extrabold text-sm shadow">S</span>
-          <div>
-            <h1 class="text-sm font-bold text-white leading-tight">SEO Ops CRM</h1>
-            <p class="text-[11px] text-slate-400">Kirti • Portfolio HQ</p>
+      <div class="px-4 py-4 border-b border-slate-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img src="./assets/seo-crm-logo.png" alt="SEO Crm logo" class="h-9 w-9 rounded-xl bg-white p-1 object-contain shadow shrink-0" />
+            <div class="min-w-0">
+              <h1 class="text-sm font-bold text-white leading-tight truncate">SEO Crm</h1>
+              <p class="text-[11px] text-slate-400 truncate">Portfolio HQ</p>
+            </div>
+          </div>
+          <button id="closeSidebarBtn" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Close sidebar">✕</button>
+        </div>
+
+        <!-- Profile Card below App Name -->
+        <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center gap-2.5">
+          <label for="profilePhotoInput" class="relative cursor-pointer shrink-0 group" title="Upload profile photo">
+            <img id="profileAvatarImg" src="./assets/seo-crm-logo.png" alt="Profile photo" class="w-10 h-10 rounded-full object-cover bg-white/10 border border-slate-700" />
+            <span class="absolute -bottom-1 -right-1 text-[9px] px-1 py-0.2 rounded bg-blue-600 text-white font-semibold">Edit</span>
+          </label>
+          <input id="profilePhotoInput" type="file" accept="image/*" class="hidden" />
+          <div class="min-w-0 flex-1">
+            <div id="profileDisplayName" class="text-xs font-semibold text-white truncate">Kirti Munjal</div>
+            <div class="flex items-center gap-2">
+              <label for="profilePhotoInput" class="text-[10px] text-blue-400 hover:text-blue-300 cursor-pointer">Change photo</label>
+              <button id="removeProfilePhotoBtn" type="button" class="text-[10px] text-slate-400 hover:text-white underline hidden">Remove</button>
+            </div>
           </div>
         </div>
-        <button id="closeSidebarBtn" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Close sidebar">✕</button>
       </div>
 
       <nav id="navContainer" class="flex-1 overflow-y-auto px-3 py-4 space-y-1 scrollbar-thin"></nav>
-
       <!-- Persistence & Backup Footer -->
-      <div class="p-3 border-t border-slate-800 space-y-2 bg-slate-950/40">
+     <div class="p-3 border-t border-slate-800 space-y-2 bg-slate-950/40">
         <div class="flex items-center justify-between px-2 text-[11px] text-slate-400">
           <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>Auto-saved</span>
           <span id="lastSavedLabel">Local</span>
@@ -72,9 +90,11 @@
           </label>
         </div>
         <button id="resetDataBtn" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-700 hover:bg-rose-950/60 hover:border-rose-700 hover:text-rose-200 text-[11px] font-medium text-slate-400 transition">Reset Demo Data</button>
+        <button id="requestDemoBtn" type="button" class="w-full px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">Request Demo</button>
+        <p class="text-[10px] text-center text-slate-400 pt-0.5">Design &amp; Develop by Kirti Munjal</p>
       </div>
     </aside>
-
+    
     <!-- Main Content Area -->
     <div class="flex-1 flex flex-col min-w-0 w-full">
       <!-- Top Header -->
@@ -133,6 +153,8 @@
       'use strict';
 
       const STORAGE_KEY = 'seo_ops_crm_state_v4';
+      const PROFILE_PHOTO_KEY = 'seo_crm_profile_photo_v1';
+      const DEFAULT_AVATAR_SRC = './assets/seo-crm-logo.png';
       const TODAY_ISO = new Date().toLocaleDateString('en-CA');
       const TODAY_LABEL = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       const REPORT_EMAIL = 'kirti.mozwebmedia@gmail.com';
@@ -141,7 +163,110 @@
       const GOOGLE_CLIENT_ID = '701212339107-sjdde0388h814bfp2j6bbmk7brduq5fb.apps.googleusercontent.com';
 
       let googleIdToken = sessionStorage.getItem('crm_id_token') || '';
+      let currentUser = null;
 
+      function decodeJwtPayload(token) {
+        try {
+          const part = token.split('.')[1];
+          if (!part) return null;
+          const jsonStr = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+          return JSON.parse(jsonStr);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function resizeImageToDataUrl(file, maxSize) {
+        maxSize = maxSize || 160;
+        return new Promise(function (resolve, reject) {
+          const reader = new FileReader();
+          reader.onload = function () {
+            const img = new Image();
+            img.onload = function () {
+              const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(img.width * scale));
+              canvas.height = Math.max(1, Math.round(img.height * scale));
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/jpeg', 0.85));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function initProfileCard(signedInUser) {
+        if (signedInUser) currentUser = signedInUser;
+        const user = currentUser;
+        const nameEl = document.getElementById('profileDisplayName');
+        const avatarEl = document.getElementById('profileAvatarImg');
+        const inputEl = document.getElementById('profilePhotoInput');
+        const removeBtn = document.getElementById('removeProfilePhotoBtn');
+        if (!nameEl || !avatarEl || !inputEl) return;
+
+        const key = PROFILE_PHOTO_KEY + (user && user.email ? '_' + user.email.toLowerCase() : '');
+        const savedPhoto = localStorage.getItem(key) || localStorage.getItem(PROFILE_PHOTO_KEY);
+        nameEl.textContent = (user && user.name) || 'Kirti Munjal';
+        avatarEl.src = savedPhoto || (user && user.picture) || DEFAULT_AVATAR_SRC;
+        if (removeBtn) removeBtn.classList.toggle('hidden', !savedPhoto);
+
+        inputEl.onchange = async function (e) {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          try {
+            const dataUrl = await resizeImageToDataUrl(file, 160);
+            localStorage.setItem(key, dataUrl);
+            localStorage.setItem(PROFILE_PHOTO_KEY, dataUrl);
+            avatarEl.src = dataUrl;
+            if (removeBtn) removeBtn.classList.remove('hidden');
+            showToast('Profile photo updated', false);
+          } catch (_) {
+            showToast('Could not load image', true);
+          } finally {
+            inputEl.value = '';
+          }
+        };
+
+        if (removeBtn) {
+          removeBtn.onclick = function () {
+            localStorage.removeItem(key);
+            localStorage.removeItem(PROFILE_PHOTO_KEY);
+            avatarEl.src = (user && user.picture) || DEFAULT_AVATAR_SRC;
+            removeBtn.classList.add('hidden');
+            showToast('Profile photo removed', false);
+          };
+        }
+      }
+
+      function openRequestDemoModal() {
+        const defaultName = (currentUser && currentUser.name) || 'Kirti Munjal';
+        const defaultEmail = (currentUser && currentUser.email) || REPORT_EMAIL;
+        openModal('Request Demo — SEO Crm',
+          '<div class="space-y-3">' +
+            '<p class="text-xs text-slate-600">Share your details to schedule a walkthrough of <strong>SEO Crm</strong>.</p>' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Name</label><input id="demoName" value="' + esc(defaultName) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Work Email</label><input id="demoEmail" type="email" value="' + esc(defaultEmail) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
+            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Notes</label><textarea id="demoNotes" rows="3" placeholder="Team size, reporting workflow, or questions..." class="w-full px-3 py-2 rounded-xl border border-slate-200"></textarea></div>' +
+            '<div class="pt-2 flex justify-end gap-2">' +
+              '<button type="button" id="demoCancelBtn" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button>' +
+              '<a id="demoMailtoBtn" href="mailto:' + REPORT_EMAIL + '?subject=SEO%20Crm%20Demo%20Request" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">Send Request</a>' +
+            '</div>' +
+          '</div>'
+        );
+        document.getElementById('demoCancelBtn').addEventListener('click', closeModal);
+        document.getElementById('demoMailtoBtn').addEventListener('click', function (e) {
+          const n = document.getElementById('demoName').value.trim();
+          const em = document.getElementById('demoEmail').value.trim();
+          const notes = document.getElementById('demoNotes').value.trim();
+          const body = encodeURIComponent('Name: ' + n + '\nEmail: ' + em + '\n\nNotes:\n' + notes);
+          e.currentTarget.href = 'mailto:' + REPORT_EMAIL + '?subject=' + encodeURIComponent('SEO Crm Demo Request — ' + n) + '&body=' + body;
+          setTimeout(closeModal, 200);
+        });
+      }
       const PM_OPTIONS = ['Sam', 'Shiv', 'Steve', 'Patrick sir', 'Rupali Mam', 'Unassigned'];
       const EXEC_OPTIONS = ['Deepak', 'Jyoti', 'Manish Singh', 'Pradhuman', 'Rajnish', 'Shahid', 'Rohit', '(not assigned)'];
 
