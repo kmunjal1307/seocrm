@@ -26,8 +26,17 @@
     .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
     select[data-cal-status], select[data-dash-status] { width: 12.5rem !important; min-width: 12.5rem; max-width: 100%; flex: none; }
   </style>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="bg-[#f8fafc] text-slate-900 min-h-screen overflow-x-hidden">
+  <div id="authGate" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full text-center space-y-4">
+    <h1 class="text-xl font-bold text-slate-900">SEO Workflow CRM</h1>
+    <p class="text-sm text-slate-500">Sign in with Google to open your personal workspace and synced sheet.</p>
+    <div id="googleSignInBtn" class="flex justify-center pt-2"></div>
+    <p id="authError" class="text-xs text-red-600 hidden"></p>
+  </div>
+</div>
   <!-- App Shell -->
   <div class="flex min-h-screen w-full max-w-full">
     <!-- Mobile Sidebar Backdrop -->
