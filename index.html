@@ -24,8 +24,8 @@
     .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
     .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
     .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
-        select[data-cal-status], select[data-dash-status] { width: 12.5rem !important; min-width: 12.5rem; max-width: 100%; flex: none; }
-    </style>
+    select[data-cal-status], select[data-dash-status] { width: 12.5rem !important; min-width: 12.5rem; max-width: 100%; flex: none; }
+  </style>
 </head>
 <body class="bg-[#f8fafc] text-slate-900 min-h-screen overflow-x-hidden">
   <!-- App Shell -->
@@ -73,7 +73,7 @@
           <button id="openSidebarBtn" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50" aria-label="Open menu">☰</button>
           <div class="min-w-0">
             <h2 id="pageTitle" class="text-base sm:text-lg font-bold text-slate-900 truncate">Dashboard Overview</h2>
-            <p id="pageSubtitle" class="text-[11px] sm:text-xs text-slate-500 truncate">Monday, 21 December 2026 • Active Portfolio Command Center</p>
+            <p id="pageSubtitle" class="text-[11px] sm:text-xs text-slate-500 truncate">Active Portfolio Command Center</p>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -127,7 +127,6 @@
       const TODAY_LABEL = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       const REPORT_EMAIL = 'kirti.mozwebmedia@gmail.com';
       const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1xYF3KZBvUF7NeoFI6_Ih0XxsSjwtU8ByCzM4ioTCTzg/edit';
-
       const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby-40z8GMqCrYLYd0iIKyY6kInR_yVrvUitL4K1wOD4E9fUAyGW7977Sn0Ot24rD0-PKQ/exec';
 
       const PM_OPTIONS = ['Sam', 'Shiv', 'Steve', 'Patrick sir', 'Rupali Mam', 'Unassigned'];
@@ -147,6 +146,7 @@
       let calViewMode = 'grouped';
       let calStatusFilter = 'All';
       let calShowSuppressed = false;
+      let selectedDateFilter = '';
       let projSearch = '';
       let projStatusFilter = 'All';
       let projPmFilter = 'All';
@@ -162,29 +162,20 @@
         endDate: '27-Dec-2026'
       };
 
-      function uid(prefix) {
-        return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9);
-      }
-
+      function uid(prefix) { return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
       function esc(str) {
         return String(str == null ? '' : str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
-
-      function normalizeDomain(d) {
-        return String(d || '').trim().toLowerCase().replace(/\/+$/, '');
-      }
-
+      function normalizeDomain(d) { return String(d || '').trim().toLowerCase().replace(/\/+$/, ''); }
       function formatSheetDate(iso) {
         if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '';
         const d = new Date(iso + 'T12:00:00');
-        const day = String(d.getDate()).padStart(2, '0');
-        const mon = d.toLocaleDateString('en-US', { month: 'short' });
-        return day + '-' + mon + '-' + d.getFullYear();
+        return String(d.getDate()).padStart(2, '0') + '-' + d.toLocaleDateString('en-US', { month: 'short' }) + '-' + d.getFullYear();
       }
+      function addDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); }
+      function shortDate(iso) { const d = new Date(iso + 'T12:00:00'); return d.getDate() + ' ' + d.toLocaleDateString('en-US', { month: 'short' }) + ' ' + String(d.getFullYear()).slice(2); }
+      function dayNum(v) { const m = String(v).match(/^\d{4}-\d{2}-(\d{2})/); return parseInt(m ? m[1] : v, 10); }
 
       function buildDefaultState() {
         const projects = [
@@ -257,27 +248,16 @@
 
         const checklists = [
           {
-            id: 'wf1',
-            name: 'Onboarding Checklist — Teamworx',
-            projectDomain: 'teamworxmoving.com',
+            id: 'wf1', name: 'Onboarding Checklist — Teamworx', projectDomain: 'teamworxmoving.com',
             steps: onboardingSteps.map(function (txt, idx) { return { id: uid('st'), text: txt, done: idx < 9 }; })
           },
           {
-            id: 'wf2',
-            name: 'Onboarding Checklist — Scott Beall Fit',
-            projectDomain: 'scottbeallfit.com',
+            id: 'wf2', name: 'Onboarding Checklist — Scott Beall Fit', projectDomain: 'scottbeallfit.com',
             steps: onboardingSteps.map(function (txt, idx) { return { id: uid('st'), text: txt, done: idx < 11 }; })
           }
         ];
 
-        return {
-          projects,
-          calendarTasks,
-          lineupRows,
-          checklists,
-          sheetUrl: DEFAULT_SHEET_URL,
-          lastSyncAt: ''
-        };
+        return { projects, calendarTasks, lineupRows, checklists, sheetUrl: DEFAULT_SHEET_URL, lastSyncAt: '' };
       }
 
       function loadState() {
@@ -285,9 +265,7 @@
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (parsed && Array.isArray(parsed.projects) && Array.isArray(parsed.calendarTasks)) {
-              return parsed;
-            }
+            if (parsed && Array.isArray(parsed.projects) && Array.isArray(parsed.calendarTasks)) return parsed;
           }
         } catch (e) {}
         return buildDefaultState();
@@ -313,8 +291,7 @@
           const lbl = document.getElementById('lastSavedLabel');
           if (lbl) lbl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         } catch (e) {}
-        clearTimeout(window._pushTimer);
-        window._pushTimer = setTimeout(function () { pushChanges(); }, 1200);
+        schedulePush();
       }
 
       function showToast(msg, isError) {
@@ -346,40 +323,23 @@
           if (p.lifecycle !== 'Active') return false;
           const cr = Number(p.cr);
           if (!cr) return false;
-          if (startDay <= endDay) return cr >= startDay && cr <= endDay;
-          return cr >= startDay || cr <= endDay;
+          return startDay <= endDay ? (cr >= startDay && cr <= endDay) : (cr >= startDay || cr <= endDay);
         });
       }
 
       function syncProjectAcrossCRM(oldDomain, updatedProject) {
         const oldNorm = normalizeDomain(oldDomain);
-        const newDomain = updatedProject.domain;
-        const newPm = updatedProject.pm;
-        const newExec = updatedProject.exec;
-
         state.calendarTasks.forEach(function (t) {
-          if (normalizeDomain(t.project) === oldNorm) {
-            t.project = newDomain;
-            t.pm = newPm;
-            t.executive = newExec;
-          }
+          if (normalizeDomain(t.project) === oldNorm) { t.project = updatedProject.domain; t.pm = updatedProject.pm; t.executive = updatedProject.exec; }
         });
         state.lineupRows.forEach(function (r) {
-          if (normalizeDomain(r.domain) === oldNorm) {
-            r.domain = newDomain;
-            r.pm = newPm;
-            r.exec = newExec;
-          }
+          if (normalizeDomain(r.domain) === oldNorm) { r.domain = updatedProject.domain; r.pm = updatedProject.pm; r.exec = updatedProject.exec; }
         });
         state.checklists.forEach(function (chk) {
-          if (normalizeDomain(chk.projectDomain) === oldNorm) {
-            chk.projectDomain = newDomain;
-          }
+          if (normalizeDomain(chk.projectDomain) === oldNorm) chk.projectDomain = updatedProject.domain;
         });
         if (normalizeDomain(emailVars.project) === oldNorm) {
-          emailVars.project = newDomain;
-          emailVars.pm = newPm;
-          emailVars.exec = newExec;
+          emailVars.project = updatedProject.domain; emailVars.pm = updatedProject.pm; emailVars.exec = updatedProject.exec;
         }
       }
 
@@ -406,31 +366,20 @@
         ta.style.left = '-9999px';
         document.body.appendChild(ta);
         ta.select();
-        try {
-          document.execCommand('copy');
-          showToast('Copied to clipboard!', false);
-        } catch (e) {
-          showToast('Copy failed', true);
-        }
+        try { document.execCommand('copy'); showToast('Copied to clipboard!', false); }
+        catch (e) { showToast('Copy failed', true); }
         document.body.removeChild(ta);
       }
 
       function buildEODReportText() {
-        const todays = state.calendarTasks.filter(function (t) {
-          return t.date === TODAY_ISO && !isActivitySuppressed(t.project, t.date);
-        });
+        const todays = state.calendarTasks.filter(function (t) { return t.date === TODAY_ISO && !isActivitySuppressed(t.project, t.date); });
         const done = todays.filter(function (t) { return t.status === 'Done'; });
         const pending = todays.filter(function (t) { return t.status === 'Pending'; });
         const hold = todays.filter(function (t) { return t.status === 'Work Hold'; });
-
         const fmt = function (list) {
-          if (!list.length) return '  - None';
-          return list.map(function (t) { return '  - ' + t.task + ' [' + t.project + ']'; }).join('\n');
+          return list.length ? list.map(function (t) { return '  - ' + t.task + ' [' + t.project + ']'; }).join('\n') : '  - None';
         };
-
-        return 'End-of-Day Work Report — ' + TODAY_LABEL + '\n' +
-          'Prepared for: ' + REPORT_EMAIL + '\n' +
-          '========================================\n\n' +
+        return 'End-of-Day Work Report — ' + TODAY_LABEL + '\nPrepared for: ' + REPORT_EMAIL + '\n========================================\n\n' +
           'COMPLETED TODAY (' + done.length + '):\n' + fmt(done) + '\n\n' +
           'PENDING (' + pending.length + '):\n' + fmt(pending) + '\n\n' +
           'WORK HOLD (' + hold.length + '):\n' + fmt(hold) + '\n\n' +
@@ -443,37 +392,20 @@
           return t.date === TODAY_ISO && t.status === 'Pending' && !isActivitySuppressed(t.project, t.date);
         });
         if (!forceTest && pendingToday.length === 0) return;
-
         const listHtml = pendingToday.length
           ? '<ul class="space-y-1.5 mt-2">' + pendingToday.map(function (t) {
               return '<li class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-slate-800"><span class="font-semibold">' + esc(t.task) + '</span><span class="block text-[11px] text-slate-500">' + esc(t.project) + '</span></li>';
             }).join('') + '</ul>'
           : '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">All tasks for today are completed!</div>';
-
         openModal('⏰ 9:30 PM Daily Pending Tasks Reminder',
-          '<p class="text-slate-600">Here are your pending deliverables for <strong>' + formatSheetDate(TODAY_ISO) + '</strong> before wrapping up the day:</p>' +
-          listHtml +
-          '<div class="pt-3 flex justify-end gap-2 border-t border-slate-100 mt-4">' +
-            '<button id="remOpenEod" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">Open EOD Report</button>' +
-            '<button id="remDismiss" class="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold hover:bg-slate-50">Dismiss</button>' +
-          '</div>'
+          '<p class="text-slate-600">Here are your pending deliverables for <strong>' + formatSheetDate(TODAY_ISO) + '</strong> before wrapping up the day:</p>' + listHtml +
+          '<div class="pt-3 flex justify-end gap-2 border-t border-slate-100 mt-4"><button id="remOpenEod" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">Open EOD Report</button><button id="remDismiss" class="px-3.5 py-2 rounded-xl border border-slate-200 font-semibold hover:bg-slate-50">Dismiss</button></div>'
         );
         document.getElementById('remDismiss').addEventListener('click', closeModal);
-        document.getElementById('remOpenEod').addEventListener('click', function () {
-          closeModal();
-          switchTab('automation');
-        });
-
-        try {
-          if ('Notification' in window && Notification.permission === 'granted' && pendingToday.length > 0) {
-            new Notification('SEO CRM: ' + pendingToday.length + ' Pending Task(s) Today', {
-              body: pendingToday[0].task + (pendingToday.length > 1 ? ' (+' + (pendingToday.length - 1) + ' more)' : '')
-            });
-          }
-        } catch (e) {}
+        document.getElementById('remOpenEod').addEventListener('click', function () { closeModal(); switchTab('automation'); });
       }
 
-      /* Navigation & Shell */
+      /* Onboarding & Scheduling */
       const ONBOARDING = [
         ['Ask PM for website login credentials (remind every 24h)', 0], ['Create off-page Gmail and update credentials sheet', 0],
         ['Email executive off-page login and guidelines', 0], ['Check GA, GSC and Bing Webmaster Tools', 2],
@@ -505,7 +437,7 @@
           const step = { id: uid('st'), text: o[0], done: false };
           chk.steps.push(step);
           const date = addDays(TODAY_ISO, o[1]);
-          state.calendarTasks.push({ id: uid('w'), date: date, orig: date, task: o[0], project: p.domain, pm: p.pm, executive: p.exec, status: 'Pending', newTask: true, newTask: true, wf: chk.id, step: step.id, sync: false });
+          state.calendarTasks.push({ id: uid('w'), date: date, orig: date, task: o[0], project: p.domain, pm: p.pm, executive: p.exec, status: 'Pending', newTask: true, wf: chk.id, step: step.id, sync: false });
         });
         state.checklists.unshift(chk);
       }
@@ -514,7 +446,6 @@
         state.team = state.team || { manager: [], exec: [], smo: ['Kartikey'], ppc: [] };
         state.holidays = state.holidays || { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' };
         const tasks = state.calendarTasks.filter(function (t) { return !t.isWeeklyCR && !(t.id.indexOf('a_') === 0 && t.status === 'Pending' && !t.custom && !t.reminder); });
-
         function add(kind, project, date, text, p) {
           const id = 'a_' + kind + '_' + normalizeDomain(project) + '_' + date;
           const exists = tasks.some(function (t) {
@@ -535,7 +466,6 @@
             });
           });
         }
-
         tasks.forEach(function (t) {
           const chk = t.wf && state.checklists.find(function (c) { return c.id === t.wf; });
           const step = chk && chk.steps.find(function (x) { return x.id === t.step; });
@@ -555,7 +485,6 @@
           t.day = new Date(t.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
         });
         state.calendarTasks = tasks;
-        saveState();
       }
 
       function holidayPanel() {
@@ -564,20 +493,19 @@
           '<input type="date" id="holDate" aria-label="Holiday date" class="px-2 py-1 rounded-lg border border-slate-200"><input id="holName" placeholder="Holiday name" class="px-2 py-1 rounded-lg border border-slate-200"><button id="holAdd" class="px-3 py-1 rounded-lg bg-slate-900 text-white font-semibold">Add</button></div></div>';
       }
 
+      /* Navigation */
       let reordering = false;
       function orderedNav() {
         const order = state.navOrder || [];
         return NAV_ITEMS.slice().sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); });
       }
-
       function renderNav() {
         const container = document.getElementById('navContainer');
         container.innerHTML = '<button id="reorderBtn" class="w-full text-right px-3 py-1 text-[11px] font-semibold text-slate-300 hover:text-white">' + (reordering ? 'Done' : '⇅ Reorder') + '</button>' + orderedNav().map(function (item) {
           const active = activeTab === item.id;
           return '<button data-nav="' + item.id + '" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition text-left ' + (active ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:bg-slate-800 hover:text-white') + '">' +
-            '<span class="text-sm">' + item.icon + '</span>' +
-            '<span class="truncate">' + esc(item.label) + '</span>' +
-          '</button>' + (reordering ? '<div class="flex justify-end gap-2 text-slate-300 text-xs"><button data-move="' + item.id + '" data-dir="-1" class="px-3 py-1" aria-label="Move up">▲</button><button data-move="' + item.id + '" data-dir="1" class="px-3 py-1" aria-label="Move down">▼</button></div>' : '');
+            '<span class="text-sm">' + item.icon + '</span><span class="truncate">' + esc(item.label) + '</span></button>' +
+            (reordering ? '<div class="flex justify-end gap-2 text-slate-300 text-xs"><button data-move="' + item.id + '" data-dir="-1" class="px-3 py-1" aria-label="Move up">▲</button><button data-move="' + item.id + '" data-dir="1" class="px-3 py-1" aria-label="Move down">▼</button></div>' : '');
         }).join('');
         document.getElementById('reorderBtn').addEventListener('click', function () { reordering = !reordering; renderNav(); });
         container.querySelectorAll('[data-move]').forEach(function (b) {
@@ -590,10 +518,7 @@
           });
         });
         container.querySelectorAll('button[data-nav]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            switchTab(btn.getAttribute('data-nav'));
-            closeMobileSidebar();
-          });
+          btn.addEventListener('click', function () { switchTab(btn.getAttribute('data-nav')); closeMobileSidebar(); });
         });
       }
 
@@ -606,610 +531,42 @@
         renderMainContent();
       }
 
-      function openMobileSidebar() {
-        document.getElementById('sidebar').classList.remove('-translate-x-full');
-        document.getElementById('sidebarBackdrop').classList.remove('hidden');
-      }
-      function closeMobileSidebar() {
-        document.getElementById('sidebar').classList.add('-translate-x-full');
-        document.getElementById('sidebarBackdrop').classList.add('hidden');
-      }
+      function openMobileSidebar() { document.getElementById('sidebar').classList.remove('-translate-x-full'); document.getElementById('sidebarBackdrop').classList.remove('hidden'); }
+      function closeMobileSidebar() { document.getElementById('sidebar').classList.add('-translate-x-full'); document.getElementById('sidebarBackdrop').classList.add('hidden'); }
+      function openDrawer(title, html) { document.getElementById('drawerTitle').textContent = title; document.getElementById('drawerBody').innerHTML = html; document.getElementById('drawerBackdrop').classList.remove('hidden'); document.getElementById('drawerPanel').classList.remove('translate-x-full'); }
+      function closeDrawer() { document.getElementById('drawerBackdrop').classList.add('hidden'); document.getElementById('drawerPanel').classList.add('translate-x-full'); }
+      function openModal(title, html) { document.getElementById('modalTitle').textContent = title; document.getElementById('modalBody').innerHTML = html; document.getElementById('modalBackdrop').classList.remove('hidden'); }
+      function closeModal() { document.getElementById('modalBackdrop').classList.add('hidden'); }
 
-      function openDrawer(title, html) {
-        document.getElementById('drawerTitle').textContent = title;
-        document.getElementById('drawerBody').innerHTML = html;
-        document.getElementById('drawerBackdrop').classList.remove('hidden');
-        document.getElementById('drawerPanel').classList.remove('translate-x-full');
-      }
-      function closeDrawer() {
-        document.getElementById('drawerBackdrop').classList.add('hidden');
-        document.getElementById('drawerPanel').classList.add('translate-x-full');
-      }
-      function openModal(title, html) {
-        document.getElementById('modalTitle').textContent = title;
-        document.getElementById('modalBody').innerHTML = html;
-        document.getElementById('modalBackdrop').classList.remove('hidden');
-      }
-      function closeModal() {
-        document.getElementById('modalBackdrop').classList.add('hidden');
-      }
-
-      /* Tab Renderers */
-      function renderDashboard() {
-        const activeProjects = state.projects.filter(function (p) { return p.lifecycle === 'Active'; });
-        const red = activeProjects.filter(function (p) { return p.status === 'Red'; }).length;
-        const yellow = activeProjects.filter(function (p) { return p.status === 'Yellow'; }).length;
-        const green = activeProjects.filter(function (p) { return p.status === 'Green'; }).length;
-        const unassigned = activeProjects.filter(function (p) { return !p.exec || p.exec === '(not assigned)'; }).length;
-
-        const todaysTasks = state.calendarTasks.filter(function (t) {
-          return t.date === TODAY_ISO && isLive(t.project);
-        });
-
-        const execNames = ['Deepak', 'Jyoti', 'Manish Singh', 'Pradhuman', 'Rajnish', 'Shahid'];
-        const weeklyCRProjects = getWeeklyCRProjects(21, 27);
-
-        return '<div class="space-y-6 fade-in">' +
-          '<div class="grid grid-cols-2 lg:grid-cols-5 gap-4">' +
-            '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"><p class="text-xs font-medium text-slate-500">Total Active Projects</p><p class="text-2xl font-bold text-slate-900 mt-1.5">' + activeProjects.length + '</p></div>' +
-            '<div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-sm"><p class="text-xs font-medium text-rose-600">Red Accounts</p><p class="text-2xl font-bold text-rose-600 mt-1.5">' + red + '</p></div>' +
-            '<div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm"><p class="text-xs font-medium text-amber-600">Yellow Accounts</p><p class="text-2xl font-bold text-amber-600 mt-1.5">' + yellow + '</p></div>' +
-            '<div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm"><p class="text-xs font-medium text-emerald-600">Green Accounts</p><p class="text-2xl font-bold text-emerald-600 mt-1.5">' + green + '</p></div>' +
-            '<div class="bg-white rounded-2xl border border-blue-200 p-4 shadow-sm col-span-2 lg:col-span-1"><p class="text-xs font-medium text-blue-600">Unassigned Execs</p><p class="text-2xl font-bold text-blue-600 mt-1.5">' + unassigned + '</p></div>' +
-          '</div>' +
-
-          '<div class="bg-gradient-to-r from-[#0f172a] to-blue-700 text-white rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">' +
-            '<div>' +
-              '<p class="text-[11px] font-semibold uppercase tracking-wider text-blue-200">Quick Actions • ' + TODAY_LABEL + '</p>' +
-              '<h3 class="text-base font-bold mt-1">Daily Automation &amp; EOD Reporting</h3>' +
-              '<p class="text-xs text-blue-100 mt-0.5">Always CC Rupali Mam (+ Patrick Sir on MPR). Daily popup reminder fires automatically at 9:30 PM.</p>' +
-            '</div>' +
-            '<div class="flex flex-wrap gap-2 shrink-0">' +
-              '<button id="dashTestPopupBtn" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold transition">Test 9:30 PM Reminder Popup</button>' +
-              '<button id="dashEodBtn" class="px-3.5 py-2 rounded-xl bg-white text-[#0f172a] hover:bg-blue-50 text-xs font-bold transition">Send EOD Report (' + REPORT_EMAIL + ')</button>' +
-            '</div>' +
-          '</div>' +
-
-          '<div class="bg-white rounded-2xl border border-blue-200 ring-1 ring-blue-50 shadow-sm overflow-hidden">' +
-            '<div class="px-5 py-3.5 bg-blue-50/70 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2">' +
-              '<div>' +
-                '<h3 class="text-sm font-bold text-slate-900">Today\'s Tasks &amp; Deliverables (' + formatSheetDate(TODAY_ISO) + ')</h3>' +
-                '<p class="text-xs text-slate-600">Inline status updates sync directly with Calendar &amp; EOD Reports.</p>' +
-              '</div>' +
-              '<button id="dashOpenCalBtn" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Open Full Calendar</button>' +
-            '</div>' +
-            '<div class="overflow-x-auto"><table class="w-full min-w-[680px] text-left text-xs">' +
-              '<thead class="bg-slate-50 border-b border-slate-100 text-[11px] text-slate-500 uppercase"><tr><th class="px-4 py-2.5">Task / Deliverable</th><th class="px-4 py-2.5">Project</th><th class="px-4 py-2.5">PM / Exec</th><th class="px-4 py-2.5 w-36">Status</th></tr></thead>' +
-              '<tbody class="divide-y divide-slate-100">' +
-                todaysTasks.map(function (t) {
-                  const extraCR = t.isWeeklyCR
-                    ? '<div class="mt-1.5 flex flex-wrap gap-1.5">' + (weeklyCRProjects.length
-                        ? weeklyCRProjects.map(function (p) { return '<span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold">' + esc(p.domain) + ' (CR ' + p.cr + ')</span>'; }).join('')
-                        : '<span class="text-[11px] text-slate-400">No active CR dates this week</span>') + '</div>'
-                    : '';
-                  return '<tr class="hover:bg-slate-50">' +
-                    '<td class="px-4 py-3 font-semibold text-slate-900">' + esc(t.task) + extraCR + '</td>' +
-                    '<td class="px-4 py-3 text-slate-700 font-medium whitespace-nowrap">' + esc(t.project) + '</td>' +
-                    '<td class="px-4 py-3 text-slate-500 whitespace-nowrap">' + esc(t.pm) + ' / ' + esc(t.executive) + '</td>' +
-                    '<td class="px-4 py-3 whitespace-nowrap">' +
-                      '<select data-dash-status="' + t.id + '" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' +
-                        statusOptions(t) +
-                      '</select>' +
-                    '</td>' +
-                  '</tr>';
-                }).join('') +
-              '</tbody></table></div>' +
-          '</div>' +
-
-          '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">' +
-            '<h3 class="text-sm font-bold text-slate-900 mb-4">Executive Workload Breakdown</h3>' +
-            '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">' +
-              execNames.map(function (name) {
-                const assigned = activeProjects.filter(function (p) { return p.exec === name; });
-                return '<div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">' +
-                  '<div class="flex items-center justify-between mb-1.5"><span class="font-bold text-xs text-slate-900">' + esc(name) + '</span><span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold">' + assigned.length + ' proj</span></div>' +
-                  '<p class="text-[11px] text-slate-600 leading-relaxed">' + (assigned.length ? assigned.map(function (p) { return esc(p.domain); }).join(', ') : 'None assigned') + '</p>' +
-                '</div>';
-              }).join('') +
-            '</div>' +
-          '</div>' +
-        '</div>';
-      }
-
-      let lu = null;
-      function addDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); }
-      function shortDate(iso) { const d = new Date(iso + 'T12:00:00'); return d.getDate() + ' ' + d.toLocaleDateString('en-US', { month: 'short' }) + ' ' + String(d.getFullYear()).slice(2); }
-      function dayNum(v) { const m = String(v).match(/^\d{4}-\d{2}-(\d{2})/); return parseInt(m ? m[1] : v, 10); }
-      function presetRange(kind) {
-        const dow = new Date(TODAY_ISO + 'T12:00:00').getDay();
-        if (kind === 'month') {
-          const d = new Date(TODAY_ISO + 'T12:00:00');
-          return { from: TODAY_ISO.slice(0, 8) + '01', to: new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA'), hold: false };
-        }
-        const from = kind === 'week' ? addDays(TODAY_ISO, (8 - dow) % 7) : TODAY_ISO;
-        return { from: from, to: addDays(from, 7), hold: false };
-      }
-
-      function lineupData() {
-        if (!lu) lu = presetRange('week');
-        state.provided = state.provided || {};
-        state.excluded = state.excluded || {};
-        const out = { mpr: [], dc: [] };
-        for (let d = lu.from, i = 0; d && d <= lu.to && i < 62; d = addDays(d, 1), i++) {
-          state.projects.forEach(function (p) {
-            if (!lu.hold && p.lifecycle !== 'Active') return;
-            ['mpr', 'dc'].forEach(function (k) {
-              if (dayNum(p[k]) !== Number(d.slice(8))) return;
-              const key = k + '|' + normalizeDomain(p.domain) + '|' + d;
-              out[k].push({ key: key, p: p, date: d, given: state.provided[key] || d, on: !state.excluded[key] });
-            });
-          });
-        }
-        return out;
-      }
-
-      function lineupEmail(data) {
-        const range = shortDate(lu.from) + ' to ' + shortDate(lu.to);
-        const td = 'border:1px solid #9ca3af;padding:6px 10px;text-align:left;';
-        const tables = [
-          { title: 'Monthly Reporting Line Up', rows: data.mpr, head: ['S.N.', 'Project', 'Type of Reporting', 'Reporting Date', 'Manager', 'Executive', 'SMO Team', 'PPC Team', 'Provided Date'],
-            cells: function (r, n) { return [n, name(r), r.p.services, Number(r.date.slice(8)), r.p.manager || 'Kirti', r.p.exec, r.p.smo || '', r.p.ppc || '', Number(r.given.slice(8))]; } },
-          { title: '15 Days Reporting Line Up', rows: data.dc, head: ['S.N.', 'Project', 'Reporting Date', 'Manager', 'Executive name', 'Provided Date'],
-            cells: function (r, n) { return [n, name(r), Number(r.date.slice(8)), r.p.manager || 'Kirti', r.p.exec, Number(r.given.slice(8))]; } }
-        ];
-        function name(r) { return r.p.domain.charAt(0).toUpperCase() + r.p.domain.slice(1); }
-        const intro = 'Please find the Monthly Reporting Line Up: ' + range + '. Please check & Suggest if you need any changes.';
-        let html = '<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#000">Hello Ma’am,<br>' + esc(intro) + '<br>';
-        let text = 'Hello Ma’am,\n' + intro + '\n';
-        tables.forEach(function (t) {
-          const rows = t.rows.filter(function (r) { return r.on; }).map(function (r, i) { return t.cells(r, i + 1); });
-          if (!rows.length) return;
-          const title = t.title + ': ' + range;
-          html += '<b>' + title + '</b><table style="border-collapse:collapse"><tr>' + t.head.map(function (h) { return '<th style="' + td + 'background:#e5e7eb">' + h + '</th>'; }).join('') + '</tr>' +
-            rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="' + td + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table><br>';
-          text += '\n' + title + '\n' + [t.head].concat(rows).map(function (r) { return r.join(' | '); }).join('\n') + '\n';
-        });
-        const sign = ['Thanks & Regards,', 'Kirti Munjal', 'SEO Manager'];
-        return { subject: 'Monthly Reporting Line Up: ' + range, html: html + sign.map(esc).join('<br>') + '</div>', text: text + '\n' + sign.join('\n') };
-      }
-
-      function teamPanel() {
-        const field = 'class="w-full mt-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-normal text-slate-900"';
-        const btn = 'class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold"';
-        const lists = {
-          manager: ['Kirti'].concat(PM_OPTIONS.filter(function (n) { return n !== 'Unassigned'; })),
-          exec: EXEC_OPTIONS,
-          smo: [''].concat(state.team.smo),
-          ppc: [''].concat(state.team.ppc)
-        };
-        const rows = state.projects.map(function (p) {
-          function wrap(label, control) { return '<label class="text-[11px] font-semibold text-slate-500">' + label + control + '</label>'; }
-          function input(k, label) { return wrap(label, '<input data-team="' + k + '" data-id="' + p.id + '" value="' + esc(p[k]) + '" ' + field + '>'); }
-          function select(k, label) {
-            const value = k === 'manager' ? p.manager || 'Kirti' : p[k] || '';
-            const options = lists[k].indexOf(value) < 0 ? lists[k].concat(value) : lists[k];
-            return wrap(label, '<select data-team="' + k + '" data-id="' + p.id + '" ' + field + '>' + options.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o || '—') + '</option>'; }).join('') + '</select>');
-          }
-          return '<div class="py-3 border-t border-slate-100' + (p.lifecycle === 'Active' ? '' : ' bg-slate-50') + '"><div class="flex justify-between items-center gap-2 mb-2"><strong class="text-xs">' + esc(p.domain) + '</strong>' +
-            '<select data-team="lifecycle" data-id="' + p.id + '" aria-label="Status" class="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
-            '<div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">' + input('services', 'Type of reporting') + input('mpr', 'Monthly day') + input('dc', '15-day (DC) day') + select('manager', 'Manager') + select('exec', 'Executive') + select('smo', 'SMO team') + select('ppc', 'PPC team') + '</div></div>';
-        }).join('');
-        return '<div class="bg-white rounded-2xl border border-slate-200 p-5"><div class="flex flex-wrap justify-between gap-3 mb-3"><div><h3 class="text-sm font-bold">Reporting Lineup: Projects &amp; Team</h3><p class="text-xs text-slate-500">Changes feed the email below.</p></div>' +
-          '<button id="luAddProject" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">+ Add Project</button></div>' +
-          '<div class="flex flex-wrap gap-2 mb-3"><select id="luRole" aria-label="Role" ' + btn + '><option value="exec">Executive</option><option value="manager">Manager / PM</option><option value="smo">SMO team</option><option value="ppc">PPC team</option></select>' +
-          '<input id="luName" placeholder="Name" aria-label="Name" class="px-3 py-2 rounded-xl border border-slate-200 text-xs"><button id="luAddPerson" ' + btn + '>+ Add person</button></div>' + rows + '</div>';
-      }
-
-      function renderLineup() {
-        const data = lineupData();
-        const mail = lineupEmail(data);
-        const btn = 'class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold"';
-        const date = 'class="px-3 py-2 rounded-xl border border-slate-200 text-xs"';
-        const adjust = [['mpr', 'Monthly'], ['dc', '15 days']].map(function (g) {
-          return '<h4 class="text-xs font-bold text-slate-500 mt-3">' + g[1] + ' (' + data[g[0]].length + ')</h4>' + data[g[0]].map(function (r) {
-            return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 text-xs"><label><input type="checkbox" data-inc="' + esc(r.key) + '"' + (r.on ? ' checked' : '') + '> <strong>' + esc(r.p.domain) + '</strong> • ' + formatSheetDate(r.date) + '</label><label class="text-slate-500">Provided date <input type="date" data-given="' + esc(r.key) + '" value="' + r.given + '" ' + date + '></label></div>';
-          }).join('');
-        }).join('');
-        return '<div class="space-y-4 fade-in">' + teamPanel() + '<div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">' +
-          '<div><h3 class="text-sm font-bold">Reporting Lineup Email</h3><p class="text-xs text-slate-500">Pick the dates. The email includes every project whose monthly or 15-day reporting day falls in the range.</p></div>' +
-          '<div class="flex flex-wrap items-end gap-2 text-xs"><label>From<br><input type="date" id="luFrom" value="' + lu.from + '" ' + date + '></label><label>To<br><input type="date" id="luTo" value="' + lu.to + '" ' + date + '></label>' +
-          '<button data-preset="week" ' + btn + '>Next week (Mon–Mon)</button><button data-preset="days" ' + btn + '>Next 7 days</button><button data-preset="month" ' + btn + '>This month</button></div>' +
-          '<label class="block text-xs"><input type="checkbox" id="luHold"' + (lu.hold ? ' checked' : '') + '> Include On Hold / Closed projects</label>' +
-          '<div class="flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button id="luCopy" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">Copy Email (with tables)</button><button id="luText" ' + btn + '>Copy Plain Text</button><button id="luSubject" ' + btn + '>Copy Subject</button></div>' +
-          '<p class="text-xs text-slate-500"><strong>Subject:</strong> ' + esc(mail.subject) + ' • <strong>To:</strong> Rupali Ma’am</p>' +
-          '<div class="border border-slate-200 rounded-xl p-4 overflow-x-auto bg-white"><div id="luPreview">' + mail.html + '</div></div></div>' +
-          '<details open class="bg-white rounded-2xl border border-slate-200 p-4"><summary class="text-xs font-bold cursor-pointer">Adjust this email: include or exclude rows and set provided dates</summary>' + adjust + '</details></div>';
-      }
-
-      function bindLineup(el) {
-        function on(id, ev, fn) { document.getElementById(id).addEventListener(ev, fn); }
-        function redraw() { saveState(); renderMainContent(); }
-        el.querySelectorAll('[data-team]').forEach(function (c) {
-          c.addEventListener('change', function () {
-            const p = state.projects.find(function (x) { return x.id === c.dataset.id; });
-            if (!p) return;
-            p[c.dataset.team] = c.value.trim();
-            syncProjectAcrossCRM(p.domain, p);
-            redraw();
-          });
-        });
-        on('luAddProject', 'click', openNewProjectModal);
-        on('luAddPerson', 'click', function () {
-          const role = document.getElementById('luRole').value;
-          const name = document.getElementById('luName').value.trim();
-          if (!name) { showToast('Enter a name first', true); return; }
-          if (state.team[role].indexOf(name) < 0) state.team[role].push(name);
-          const list = role === 'exec' ? EXEC_OPTIONS : role === 'manager' ? PM_OPTIONS : null;
-          if (list && list.indexOf(name) < 0) list.push(name);
-          redraw();
-          showToast('Added ' + name, false);
-        });
-        on('luFrom', 'change', function (e) { if (e.target.value) { lu.from = e.target.value; redraw(); } });
-        on('luTo', 'change', function (e) { if (e.target.value) { lu.to = e.target.value; redraw(); } });
-        on('luHold', 'change', function (e) { lu.hold = e.target.checked; redraw(); });
-        el.querySelectorAll('[data-preset]').forEach(function (b) { b.addEventListener('click', function () { lu = presetRange(b.dataset.preset); redraw(); }); });
-        el.querySelectorAll('[data-inc]').forEach(function (c) { c.addEventListener('change', function () { state.excluded[c.dataset.inc] = !c.checked; redraw(); }); });
-        el.querySelectorAll('[data-given]').forEach(function (c) { c.addEventListener('change', function () { state.provided[c.dataset.given] = c.value; redraw(); }); });
-        on('luText', 'click', function () { copyText(lineupEmail(lineupData()).text); });
-        on('luSubject', 'click', function () { copyText(lineupEmail(lineupData()).subject); });
-        on('luCopy', 'click', function () {
-          const range = document.createRange();
-          range.selectNodeContents(document.getElementById('luPreview'));
-          const sel = window.getSelection();
-          sel.removeAllRanges(); sel.addRange(range);
-          const ok = document.execCommand('copy');
-          sel.removeAllRanges();
-          showToast(ok ? 'Email copied with tables' : 'Copy failed: select the preview and copy it', !ok);
-        });
-      }
-
-      function sendEodNow(btn) {
-        btn.disabled = true;
-        btn.textContent = 'Sending…';
-        fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'sendEOD', payload: { subject: 'SEO CRM EOD Report — ' + formatSheetDate(TODAY_ISO), body: buildEODReportText() } }) })
-          .then(function (r) { return r.json(); })
-          .then(function (d) {
-            if (d.status !== 'sent') throw new Error('update and redeploy the Apps Script');
-            showToast('EOD report sent to ' + REPORT_EMAIL, false);
-          })
-          .catch(function (e) { showToast('Not sent: ' + e.message, true); })
-          .finally(function () { btn.disabled = false; btn.textContent = 'Send EOD Report'; });
-      }
-
-      function renderColourCodeSection() {
-        const active = state.projects.filter(function (p) { return isLive(p.domain); });
-        const groups = { Red: [], Yellow: [], Green: [] };
-        active.forEach(function (p) { (groups[p.status] || groups.Green).push(p); });
-        return '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">' +
-          '<div class="flex flex-wrap items-center justify-between gap-2">' +
-            '<div><h3 class="text-sm font-bold text-slate-900">Projects Colour Code Status</h3><p class="text-xs text-slate-500">Health grouped into Red, Yellow, and Green accounts</p></div>' +
-            '<button id="sendColourCodeBtn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Send Colour Code Status Email to Rupali Ma\'am</button>' +
-          '</div>' +
-          '<div class="grid grid-cols-1 md:grid-cols-3 gap-3">' +
-            ['Red', 'Yellow', 'Green'].map(function (c) {
-              return '<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50">' +
-                '<div class="flex items-center justify-between mb-1.5">' + badge(c) + '<span class="text-xs font-bold text-slate-700">' + groups[c].length + '</span></div>' +
-                '<p class="text-[11px] text-slate-600 leading-relaxed">' + (groups[c].length ? groups[c].map(function (p) { return esc(p.domain); }).join(', ') : 'None') + '</p>' +
-              '</div>';
-            }).join('') +
-          '</div></div>';
-      }
-
-      const COLOUR_CODE_HISTORY = {
-        'mozwebmedia.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
-        'northranchrvparkaz.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
-        'cbtdr.com': { Sep: 'Red', Oct: 'Red', Nov: 'Red', Dec: 'Green' },
-        'infinitycapitalfinance.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Red', Dec: 'Red' },
-        'dustinwaller.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Yellow', Dec: 'Yellow' },
-        'careformehomecare.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
-        'groutmastertampa.com': { Sep: 'Green', Oct: 'Green', Nov: 'Yellow', Dec: 'Green' },
-        'carolinaeliteevents.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Yellow', Dec: 'Yellow' },
-        'mountainhighstretchandwellness.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
-        'corksandcaps.auction': { Sep: 'Red', Oct: 'Red', Nov: 'Red', Dec: 'Yellow' },
-        'scottbeallfit.com': { Sep: '-', Oct: '-', Nov: '-', Dec: 'Green' },
-        'teamworxmoving.com': { Sep: '-', Oct: '-', Nov: '-', Dec: 'Green' }
-      };
-
-      function openColourCodeEmailModal() {
-        state.colourHistory = state.colourHistory || {};
-        state.projects.forEach(function (p) {
-          const key = normalizeDomain(p.domain);
-          const seed = COLOUR_CODE_HISTORY[key] || {};
-          const existing = state.colourHistory[key] || {};
-          state.colourHistory[key] = {
-            Sep: existing.Sep || seed.Sep || '-',
-            Oct: existing.Oct || seed.Oct || '-',
-            Nov: existing.Nov || seed.Nov || '-',
-            Dec: existing.Dec || seed.Dec || p.status || '-',
-            Jan: existing.Jan || seed.Jan || '-',
-            Feb: existing.Feb || seed.Feb || '-',
-            Mar: existing.Mar || seed.Mar || '-'
-          };
-        });
-
-        let selectedIds = state.projects
-          .filter(function (p) { return typeof isLive === 'function' ? isLive(p.domain) : p.lifecycle === 'Active'; })
-          .map(function (p) { return p.id; });
-        let targetMonth = 'Dec';
-
-        const monthOptions = [
-          { short: 'Dec', full: 'December' },
-          { short: 'Jan', full: 'January' },
-          { short: 'Feb', full: 'February' },
-          { short: 'Mar', full: 'March' }
-        ];
-
-        function cellBg(val) {
-          if (val === 'Green') return '#00b050';
-          if (val === 'Yellow') return '#ffff00';
-          if (val === 'Red') return '#ff0000';
-          return '#ffffff';
-        }
-
-        function getCols() {
-          const base = ['Sep', 'Oct', 'Nov', 'Dec'];
-          return base.indexOf(targetMonth) >= 0 ? base : base.concat([targetMonth]);
-        }
-
-        function buildHtml() {
-          const mFull = (monthOptions.find(function (m) { return m.short === targetMonth; }) || { full: targetMonth }).full;
-          const cols = getCols();
-          const th = 'border:1px solid #000;padding:5px 12px;background:#315f4e;color:#ffffff;font-weight:bold;text-align:center;font-family:Calibri,Arial,sans-serif;font-size:13px;';
-          const tdBase = 'border:1px solid #000;padding:4px 10px;font-family:Calibri,Arial,sans-serif;font-size:13px;';
-
-          const rows = state.projects
-            .filter(function (p) { return selectedIds.indexOf(p.id) >= 0; })
-            .map(function (p) {
-              const key = normalizeDomain(p.domain);
-              const h = state.colourHistory[key] || {};
-              const display = p.domain.charAt(0).toUpperCase() + p.domain.slice(1);
-              return '<tr>' +
-                '<td style="' + tdBase + 'text-align:left;color:#0000ee;text-decoration:underline;">' + esc(display) + '</td>' +
-                cols.map(function (c) {
-                  const v = h[c] || '-';
-                  return '<td style="' + tdBase + 'text-align:center;background:' + cellBg(v) + ';color:#000000;">' + esc(v) + '</td>';
-                }).join('') +
-              '</tr>';
-            }).join('');
-
-          return '<div id="ccRichPayload" style="font-family:Times New Roman,serif;font-size:14px;color:#000000;">' +
-            'Please find the Projects Colour Code Status - ' + esc(mFull) + ' Months.<br><br>' +
-            '<table border="1" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">' +
-              '<thead><tr>' +
-                '<th style="' + th + 'min-width:220px;">Project</th>' +
-                cols.map(function (c) { return '<th style="' + th + 'min-width:65px;">' + esc(c) + '</th>'; }).join('') +
-              '</tr></thead>' +
-              '<tbody>' + rows + '</tbody>' +
-            '</table><br>' +
-            'Regards<br>Kirti<br>--' +
-          '</div>';
-        }
-
-        function buildPlain() {
-          const mFull = (monthOptions.find(function (m) { return m.short === targetMonth; }) || { full: targetMonth }).full;
-          const cols = getCols();
-          const lines = state.projects
-            .filter(function (p) { return selectedIds.indexOf(p.id) >= 0; })
-            .map(function (p) {
-              const h = state.colourHistory[normalizeDomain(p.domain)] || {};
-              return p.domain + '\t' + cols.map(function (c) { return h[c] || '-'; }).join('\t');
-            });
-          return 'Please find the Projects Colour Code Status - ' + mFull + ' Months.\n\nProject\t' + cols.join('\t') + '\n' + lines.join('\n') + '\n\nRegards\nKirti\n--';
-        }
-
-        async function copyRichEmail() {
-          const html = buildHtml();
-          const plain = buildPlain();
-          if (navigator.clipboard && window.ClipboardItem) {
-            try {
-              await navigator.clipboard.write([
-                new ClipboardItem({
-                  'text/html': new Blob([html], { type: 'text/html' }),
-                  'text/plain': new Blob([plain], { type: 'text/plain' })
-                })
-              ]);
-              showToast('Email copied with table & colors!', false);
-              return;
-            } catch (e) { /* fall through */ }
-          }
-          const holder = document.getElementById('ccEmailPreview');
-          const range = document.createRange();
-          range.selectNodeContents(holder);
-          const sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(range);
-          const ok = document.execCommand('copy');
-          sel.removeAllRanges();
-          showToast(ok ? 'Email copied!' : 'Copy failed — select preview manually', !ok);
-        }
-
-        function renderModal() {
-          const checks = state.projects.map(function (p) {
-            const key = normalizeDomain(p.domain);
-            const h = state.colourHistory[key] || {};
-            const checked = selectedIds.indexOf(p.id) >= 0;
-            const cur = h[targetMonth] || '-';
-            return '<div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 text-xs">' +
-              '<label class="flex items-center gap-2 cursor-pointer truncate">' +
-                '<input type="checkbox" data-cc-chk="' + p.id + '"' + (checked ? ' checked' : '') + ' />' +
-                '<span class="font-medium truncate">' + esc(p.domain) + '</span>' +
-              '</label>' +
-              '<select data-cc-val="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' +
-                ['Green', 'Yellow', 'Red', '-'].map(function (o) { return '<option' + (cur === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') +
-              '</select>' +
-            '</div>';
-          }).join('');
-
-          openModal("Colour Code Status Email — Rupali Ma'am",
-            '<div class="space-y-3">' +
-              '<div class="flex flex-wrap items-center justify-between gap-2">' +
-                '<label class="text-xs font-semibold text-slate-600">Upcoming Month:</label>' +
-                '<div class="flex items-center gap-2">' +
-                  '<select id="ccMonthSel" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' +
-                    monthOptions.map(function (m) { return '<option value="' + m.short + '"' + (targetMonth === m.short ? ' selected' : '') + '>' + m.full + '</option>'; }).join('') +
-                  '</select>' +
-                  '<button type="button" id="ccResetHistory" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-semibold hover:bg-slate-50">Restore Sep–Dec</button>' +
-                '</div>' +
-              '</div>' +
-              '<div class="max-h-44 overflow-y-auto border border-slate-200 rounded-xl px-3 py-1 bg-slate-50">' + checks + '</div>' +
-              '<div class="border border-slate-200 rounded-xl p-3 overflow-x-auto bg-white"><div id="ccEmailPreview">' + buildHtml() + '</div></div>' +
-              '<div class="flex justify-end gap-2">' +
-                '<button type="button" id="ccCopyPlain" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">Copy Plain Text</button>' +
-                '<button type="button" id="ccCopyHtml" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy Email (with colors)</button>' +
-              '</div>' +
-            '</div>'
-          );
-
-          document.getElementById('ccMonthSel').addEventListener('change', function (e) {
-            targetMonth = e.target.value;
-            renderModal();
-          });
-          document.getElementById('ccResetHistory').addEventListener('click', function () {
-            state.colourHistory = {};
-            saveState();
-            openColourCodeEmailModal();
-            showToast('Restored Sep–Dec history', false);
-          });
-          document.querySelectorAll('[data-cc-chk]').forEach(function (cb) {
-            cb.addEventListener('change', function () {
-              const id = cb.getAttribute('data-cc-chk');
-              if (cb.checked && selectedIds.indexOf(id) < 0) selectedIds.push(id);
-              if (!cb.checked) selectedIds = selectedIds.filter(function (x) { return x !== id; });
-              document.getElementById('ccEmailPreview').innerHTML = buildHtml();
-            });
-          });
-          document.querySelectorAll('[data-cc-val]').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-              const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-cc-val'); });
-              if (!p) return;
-              const key = normalizeDomain(p.domain);
-              state.colourHistory[key][targetMonth] = sel.value;
-              if (targetMonth === 'Dec' && ['Red', 'Yellow', 'Green'].indexOf(sel.value) >= 0) p.status = sel.value;
-              saveState();
-              document.getElementById('ccEmailPreview').innerHTML = buildHtml();
-            });
-          });
-          document.getElementById('ccCopyPlain').addEventListener('click', function () { copyText(buildPlain()); });
-          document.getElementById('ccCopyHtml').addEventListener('click', copyRichEmail);
-        }
-
-        renderModal();
-      }
-
-
-
-      function renderProjects() {
-        const filtered = state.projects.filter(function (p) {
-          if (!projShowSuppressed && p.lifecycle !== 'Active') return false;
-          const q = projSearch.trim().toLowerCase();
-          if (q && !(p.domain + ' ' + p.pm + ' ' + p.exec + ' ' + p.services).toLowerCase().includes(q)) return false;
-          if (projStatusFilter !== 'All' && p.status !== projStatusFilter) return false;
-          if (projPmFilter !== 'All' && p.pm !== projPmFilter) return false;
-          if (projExecFilter !== 'All' && p.exec !== projExecFilter) return false;
-          return true;
-        });
-
-        return '<div class="space-y-4 fade-in">' +
-          '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">' +
-            '<div class="flex flex-wrap items-center gap-2 flex-1">' +
-              '<input id="projSearch" value="' + esc(projSearch) + '" placeholder="Search domain, service..." class="px-3 py-2 rounded-xl border border-slate-200 text-xs w-full sm:w-52" />' +
-              '<select id="projStatusFilter" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All', 'Red', 'Yellow', 'Green'].map(function (o) { return '<option value="' + o + '"' + (projStatusFilter === o ? ' selected' : '') + '>Health: ' + o + '</option>'; }).join('') + '</select>' +
-              '<select id="projPmFilter" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All'].concat(PM_OPTIONS).map(function (o) { return '<option value="' + o + '"' + (projPmFilter === o ? ' selected' : '') + '>PM: ' + o + '</option>'; }).join('') + '</select>' +
-              '<select id="projExecFilter" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All'].concat(EXEC_OPTIONS).map(function (o) { return '<option value="' + o + '"' + (projExecFilter === o ? ' selected' : '') + '>Exec: ' + o + '</option>'; }).join('') + '</select>' +
-              '<label class="inline-flex items-center gap-1.5 text-xs text-slate-600 ml-1 cursor-pointer"><input type="checkbox" id="projShowHold"' + (projShowSuppressed ? ' checked' : '') + ' /> Show Hold/Closed</label>' +
-            '</div>' +
-            '<button id="projAddBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ New Project</button>' +
-          '</div>' +
-
-          '<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">' +
-            '<div class="overflow-x-auto"><table class="w-full min-w-[960px] text-left text-xs">' +
-              '<thead class="bg-slate-50 border-b border-slate-100 text-[11px] text-slate-500 uppercase"><tr><th class="px-4 py-3">Project</th><th class="px-4 py-3">PM</th><th class="px-4 py-3">Executive</th><th class="px-4 py-3">Health</th><th class="px-4 py-3">CR / DC / MPR</th><th class="px-4 py-3">Lifecycle</th><th class="px-4 py-3 text-right">Action</th></tr></thead>' +
-              '<tbody class="divide-y divide-slate-100">' +
-                filtered.map(function (p) {
-                  return '<tr class="' + (p.lifecycle === 'Active' ? 'hover:bg-slate-50' : 'bg-slate-50/70 opacity-75') + '">' +
-                    '<td class="px-4 py-3 whitespace-nowrap"><button data-edit-proj="' + p.id + '" class="font-bold text-slate-900 hover:text-blue-600 hover:underline">' + esc(p.domain) + '</button><div class="text-[11px] text-slate-500">' + esc(p.services) + ' • ' + p.kw + ' KW</div></td>' +
-                    '<td class="px-4 py-3 whitespace-nowrap"><select data-pm="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium min-w-[110px]">' + PM_OPTIONS.concat(PM_OPTIONS.includes(p.pm) ? [] : [p.pm]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.pm === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></td>' +
-                    '<td class="px-4 py-3 whitespace-nowrap"><select data-exec="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium min-w-[125px]">' + EXEC_OPTIONS.concat(EXEC_OPTIONS.includes(p.exec) ? [] : [p.exec]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.exec === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></td>' +
-                    '<td class="px-4 py-3 whitespace-nowrap">' + badge(p.status) + '</td>' +
-                    '<td class="px-4 py-3 whitespace-nowrap text-slate-600 font-medium">CR ' + p.cr + ' • DC ' + p.dc + ' • MPR ' + p.mpr + '</td>' +
-                    '<td class="px-4 py-3 whitespace-nowrap"><select data-lifecycle="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td>' +
-                    '<td class="px-4 py-3 text-right whitespace-nowrap"><button data-edit-proj="' + p.id + '" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold">Edit</button></td>' +
-                  '</tr>';
-                }).join('') +
-              '</tbody></table></div>' +
-          '</div>' +
-          renderColourCodeSection() +
-        '</div>';
-      }
-
-      let wfShowArchived = false;
-      function isArchived(chk) { return chk.steps.length > 0 && chk.steps.every(function (st) { return st.done; }); }
-
-      function renderWorkflows() {
-        return '<div class="space-y-5 fade-in">' +
-          '<div class="flex items-center justify-between gap-2"><p class="text-xs text-slate-600">Pre-loaded onboarding checklists with progress bars.</p><button id="wfArchiveBtn" class="ml-auto px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' + (wfShowArchived ? 'Back to active workflows' : 'Archived (' + state.checklists.filter(isArchived).length + ')') + '</button><button id="addWfBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ New Workflow</button></div>' +
-          '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
-            state.checklists.filter(function (chk) { return isArchived(chk) === wfShowArchived; }).map(function (chk) {
-              const done = chk.steps.filter(function (s) { return s.done; }).length;
-              const pct = chk.steps.length ? Math.round((done / chk.steps.length) * 100) : 0;
-              const complete = chk.steps.length > 0 && done === chk.steps.length;
-              return '<div class="rounded-2xl border shadow-sm overflow-hidden flex flex-col ' + (complete ? 'bg-emerald-50 border-emerald-500 border-2' : 'bg-white border-slate-200') + '">' +
-                (complete ? '<div class="bg-emerald-600 text-white text-xs font-bold px-5 py-2">✓ Completed: all tasks done</div>' : '') +
-                '<div class="px-5 py-4 border-b border-slate-100">' +
-                  '<div class="flex items-center justify-between"><div><h3 class="text-sm font-bold text-slate-900">' + esc(chk.name) + '</h3><p class="text-[11px] text-slate-500">' + esc(chk.projectDomain) + ' • ' + done + '/' + chk.steps.length + ' done</p></div><span class="text-xs font-bold text-blue-600">' + pct + '%</span></div>' +
-                  '<div class="w-full h-1.5 rounded-full bg-slate-100 mt-3 overflow-hidden"><div class="h-full bg-blue-600 rounded-full" style="width:' + pct + '%"></div></div>' +
-                '</div>' +
-                '<div class="p-4 space-y-2 flex-1">' +
-                  chk.steps.map(function (st) {
-                    return '<label class="flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 cursor-pointer text-xs"><input type="checkbox" data-chk="' + chk.id + '" data-step="' + st.id + '"' + (st.done ? ' checked' : '') + ' class="mt-0.5" /><span class="' + (st.done ? 'line-through text-slate-400' : 'text-slate-700 font-medium') + '">' + esc(st.text) + '</span></label>';
-                  }).join('') +
-                '</div>' +
-                '<div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex gap-2"><input id="stepInp_' + chk.id + '" placeholder="Add step..." class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" /><button data-add-step="' + chk.id + '" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Add</button></div>' +
-              '</div>';
-            }).join('') +
-          '</div>' +
-        '</div>';
-      }
-
-      let calShowAll = false;
-      function calTone(t, normal) {
-        if (t.status === 'Done') return 'bg-emerald-100 border-l-4 border-emerald-600';
-        if (t.status === ST_REC) return 'bg-emerald-50 border-l-4 border-emerald-300';
-        if (isWaiting(t)) return 'bg-amber-100 border-l-4 border-amber-500';
-        if (t.status === 'Pending' && t.date < TODAY_ISO) return 'bg-rose-100 border-l-4 border-rose-600';
-        return normal;
-      }
-
-      /* Date changes, 24h follow-ups, content workflow and saving to the Sheet */
+      /* Workflow & Sync Helpers */
       const DAY_MS = 86400000;
+      const ST_PFR = "Pending from Rupali Ma'am", ST_PFP = 'Pending from PM', ST_REC = 'Content Received';
+      const ALL_STATUS = ['Pending', ST_PFR, ST_REC, ST_PFP, 'Done', 'Work Hold'];
+      const PROJ_FIELDS = ['domain', 'pm', 'exec', 'services', 'kw', 'status', 'cr', 'dc', 'mpr', 'nextAction', 'lifecycle', 'manager', 'smo', 'ppc'];
+      const DEFAULT_SIG = 'Pending||||';
+      state.synced = state.synced || {};
+      state.psynced = state.psynced || {};
+
       function isLive(name) {
         const p = findProjectByDomain(name);
         if (!p) return true;
         return ['Closed', 'On Hold', 'Paused'].indexOf(p.lifecycle) < 0;
       }
       function isContentTask(t) {
-        return taskKind(t.task) === 'cr' || /content request|web content|\bCR\b/i.test(t.task);
+        if (!t) return false;
+        if (t.contentStage || t.contentType) return true;
+        return taskKind(t.task) === 'cr' || /content|\bcr\b|blog|article|webpage|web page|gmb|gbp/i.test(t.task || '');
       }
-      const ST_PFR = "Pending from Rupali Ma'am", ST_PFP = 'Pending from PM', ST_REC = 'Content Received';
-      const ALL_STATUS = ['Pending', ST_PFR, ST_REC, ST_PFP, 'Done', 'Work Hold'];
-      const PROJ_FIELDS = ['domain', 'pm', 'exec', 'services', 'kw', 'status', 'cr', 'dc', 'mpr', 'nextAction', 'lifecycle', 'manager', 'smo', 'ppc'];
-      const DEFAULT_SIG = 'Pending|||';
-      state.synced = state.synced || {};
-      state.psynced = state.psynced || {};
-
       function isWaiting(t) { return t.status === ST_PFR || t.status === ST_PFP; }
-
       function isContentWork(t) { return !t.follow && isContentTask(t); }
 
       function statusChoices(t) {
         const out = ['Pending'];
         if (isContentWork(t)) {
-          // content: Rupali Ma'am first, then PM, then received
           if (t.date < TODAY_ISO || t.status === ST_PFR || t.status === ST_PFP || t.status === ST_REC) out.push(ST_PFR);
           if (t.status === ST_PFR || t.status === ST_PFP || t.status === ST_REC) out.push(ST_PFP);
           if (t.status === ST_PFP || t.status === ST_REC) out.push(ST_REC);
         } else {
-          // every other task: approval comes from PM
           out.push(ST_PFP);
         }
         out.push('Done', 'Work Hold');
@@ -1219,12 +576,12 @@
 
       function setTaskStatus(t, v) {
         t.status = v;
-        if (v === ST_PFR) { t.stage = 'rupali'; t.reminder = { who: "Rupali Ma'am", count: 0, next: Date.now() + DAY_MS }; }
-        else if (v === ST_PFP) { t.stage = 'pm'; t.reminder = { who: 'PM', count: 0, next: Date.now() + DAY_MS }; }
+        if (v === ST_PFR) { t.stage = 'rupali'; t.contentStage = 'rupali'; t.reminder = { who: "Rupali Ma'am", count: 0, next: Date.now() + DAY_MS }; }
+        else if (v === ST_PFP) { t.stage = 'pm'; t.contentStage = 'sent_to_pm'; t.reminder = { who: 'PM', count: 0, next: Date.now() + DAY_MS }; }
         else {
           t.prevReminder = t.reminder;
           delete t.reminder;
-          if (v === ST_REC && t.stage === 'pm') offerSendOn(t);
+          if (v === ST_REC) { t.contentStage = 'received'; offerSendOn(t); }
         }
         saveState();
       }
@@ -1245,26 +602,46 @@
           const dev = who.value === 'dev';
           const date = dev ? document.getElementById('asgDate').value : TODAY_ISO;
           if (!date) { showToast('Enter a due date', true); return; }
-          state.calendarTasks.push({ id: uid('c'), date: date, orig: date, custom: date, day: new Date(date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' }), task: (dev ? 'Developer (Rohit): ' : 'Executive: ') + t.task, project: t.project, pm: t.pm, executive: dev ? 'Rohit' : t.executive, status: 'Pending', follow: true, newTask: true });
+          const newTitle = (dev ? 'Developer (Rohit): ' : 'Executive: ') + t.task;
+          const dup = state.calendarTasks.some(function (x) {
+            return normalizeDomain(x.project) === normalizeDomain(t.project) && x.task.toLowerCase() === newTitle.toLowerCase() && x.date === date;
+          });
+          if (!dup) {
+            state.calendarTasks.push({
+              id: uid('c'), date: date, orig: date, custom: date,
+              day: new Date(date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' }),
+              task: newTitle, project: t.project, pm: t.pm, executive: dev ? 'Rohit' : t.executive,
+              contentType: t.contentType || 'SEO', note: t.note || '', status: 'Pending', follow: true, newTask: true
+            });
+          }
           saveState(); closeModal(); renderMainContent();
-          showToast(dev ? 'Task moved to Rohit on ' + formatSheetDate(date) : 'Task assigned to Executive', false);
+          showToast(dup ? 'Task already exists on ' + formatSheetDate(date) : (dev ? 'Task moved to Rohit on ' + formatSheetDate(date) : 'Task assigned to Executive'), false);
         });
       }
 
-      function taskSig(t) { return [t.status, t.custom || '', t.note || '', t.reminder ? t.reminder.who + t.reminder.count : ''].join('|'); }
+      function taskSig(t) { return [t.status, t.custom || '', t.contentType || '', t.note || '', t.reminder ? t.reminder.who + t.reminder.count : ''].join('|'); }
       function sentTask(t) { return state.synced['t' + t.id] || { sig: DEFAULT_SIG }; }
       function isUnsent(t) { return state.synced['t' + t.id] ? state.synced['t' + t.id].sig !== taskSig(t) : (!!t.newTask || taskSig(t) !== DEFAULT_SIG); }
       function projSig(p) { return JSON.stringify(PROJ_FIELDS.map(function (k) { return p[k] == null ? '' : p[k]; })); }
       function projUnsent(p) { const k = normalizeDomain(p.domain); return Object.prototype.hasOwnProperty.call(state.psynced, k) && state.psynced[k] !== projSig(p); }
 
-      let pushing = false, lastPushError = 0;
-      function pushChanges() {
-        if (pushing) return;
+      let pushing = false, lastPushError = 0, _pushTimer = null;
+      function schedulePush() {
+        clearTimeout(_pushTimer);
+        _pushTimer = setTimeout(function () { pushChanges(); }, 900);
+      }
+
+      function pushChanges(onDone) {
+        if (pushing) { if (onDone) onDone(); return; }
         const projects = state.projects.filter(projUnsent).map(function (p) { const o = {}; PROJ_FIELDS.forEach(function (k) { o[k] = p[k] == null ? '' : p[k]; }); return o; });
         const changed = state.calendarTasks.filter(isUnsent);
-        if (!projects.length && !changed.length) return;
+        if (!projects.length && !changed.length) { if (onDone) onDone(); return; }
         const tasks = changed.map(function (t) {
-          return { sig: taskSig(t), id: t.id, date: t.date, dates: [sentTask(t).date, t.orig, t.date].filter(Boolean), task: t.task, prevTask: sentTask(t).task || t.task, project: t.project, status: t.status, note: t.note || '', followup: t.reminder ? t.reminder.who + ' ' + t.reminder.count + '/3' : '' };
+          return {
+            sig: taskSig(t), id: t.id, date: t.date, dates: [sentTask(t).date, t.orig, t.date].filter(Boolean),
+            task: t.task, prevTask: sentTask(t).task || t.task, project: t.project, status: t.status,
+            contentType: t.contentType || '', note: t.note || '', followup: t.reminder ? t.reminder.who + ' ' + t.reminder.count + '/3' : ''
+          };
         });
         pushing = true;
         fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'saveChanges', payload: { projects: projects, tasks: tasks } }) })
@@ -1273,23 +650,27 @@
             if (d.status !== 'saved') throw new Error('update and redeploy the Apps Script');
             projects.forEach(function (p) { const q = state.projects.find(function (x) { return normalizeDomain(x.domain) === normalizeDomain(p.domain); }); if (q) state.psynced[normalizeDomain(q.domain)] = projSig(q); });
             tasks.forEach(function (t) { state.synced['t' + t.id] = { sig: t.sig, date: t.date, task: t.task }; });
-            saveState();
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
             showToast('Saved to Google Sheet', false);
           })
           .catch(function (e) {
             if (Date.now() - lastPushError > 60000) { lastPushError = Date.now(); showToast('Not saved to Sheet: ' + e.message, true); }
           })
-          .finally(function () { pushing = false; });
+          .finally(function () { pushing = false; if (onDone) onDone(); });
       }
 
       function taskTools(t) {
         const r = t.reminder;
+        const isCR = isContentTask(t);
+        const rel = t.contentType || 'SEO';
         return '<div class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] font-normal">' +
           '<input type="date" aria-label="Change date" data-date="' + t.id + '" value="' + t.date + '" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white">' +
+          (isCR ? '<select data-cr-type="' + t.id + '" aria-label="Content related to" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white font-semibold text-slate-700">' + ['SEO', 'GMB', 'Webpages'].map(function (o) { return '<option value="' + o + '"' + (rel === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' : '') +
           '<input data-note="' + t.id + '" value="' + esc(t.note || '') + '" placeholder="Short note" aria-label="Short note" maxlength="200" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white w-44">' +
           '<button type="button" data-edit-deliv="' + t.id + '" class="px-2 py-0.5 rounded border border-slate-200 hover:bg-slate-100 font-semibold">Edit</button>' +
           '<button type="button" data-del-deliv="' + t.id + '" class="px-2 py-0.5 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Delete</button>' +
-          (r && isWaiting(t) ? '<span class="text-amber-700 font-medium">Follow-ups to ' + esc(r.who) + ': ' + r.count + '/3 sent, ' + (r.count >= 3 ? 'on hold if no reply by ' : 'next due ') + new Date(r.next).toLocaleString() + '</span>' + (r.count < 3 ? '<button type="button" data-fu="' + t.id + '" class="px-2 py-0.5 rounded bg-blue-600 text-white font-semibold">Follow-up Sent</button>' : '') : '') + '</div>';
+          (r && isWaiting(t) ? '<span class="text-amber-700 font-medium">Follow-ups to ' + esc(r.who) + ': ' + r.count + '/3 sent, ' + (r.count >= 3 ? 'on hold if no reply by ' : 'next due ') + new Date(r.next).toLocaleString() + '</span>' + (r.count < 3 ? '<button type="button" data-fu="' + t.id + '" class="px-2 py-0.5 rounded bg-blue-600 text-white font-semibold">Follow-up Sent</button>' : '') : '') +
+          '</div>';
       }
 
       function openEditDeliverableModal(t) {
@@ -1299,7 +680,7 @@
           '<div class="grid grid-cols-2 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Due Date</label><input id="edvDate" type="date" value="' + esc(t.date) + '" ' + f + '></div>' +
           '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Status</label><select id="edvStatus" ' + f + '>' + statusOptions(t) + '</select></div></div>' +
           '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Short note</label><input id="edvNote" value="' + esc(t.note || '') + '" maxlength="200" ' + f + '></div>' +
-          '<div class="pt-3 flex justify-end gap-2"><button id="edvCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="edvSave" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Save</button></div></div>');
+          '<div class="pt-3 flex justify-end gap-2"><button type="button" id="edvCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button type="button" id="edvSave" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Save</button></div></div>');
         document.getElementById('edvCancel').addEventListener('click', closeModal);
         document.getElementById('edvSave').addEventListener('click', function () {
           const val = document.getElementById('edvTask').value.trim();
@@ -1327,12 +708,18 @@
           });
         }
         each('date', 'change', function (t, n) { if (n.value) { t.custom = n.value; t.date = n.value; } });
+        each('cr-type', 'change', function (t, n) { t.contentType = n.value; showToast('Content set to ' + n.value, false); });
         each('fu', 'click', function (t) {
           if (!t.reminder || t.reminder.count >= 3) return;
           t.reminder = { who: t.reminder.who, count: t.reminder.count + 1, next: Date.now() + DAY_MS };
           showToast('Follow-up ' + t.reminder.count + ' of 3 recorded', false);
         });
-        each('note', 'change', function (t, n) { t.note = n.value.trim(); });
+        el.querySelectorAll('[data-note]').forEach(function (inp) {
+          inp.addEventListener('input', function () {
+            const t = findTask(inp.getAttribute('data-note'));
+            if (t) { t.note = inp.value; saveState(); }
+          });
+        });
         each('edit-deliv', 'click', function (t) { openEditDeliverableModal(t); });
         each('del-deliv', 'click', function (t) {
           state.calendarTasks = state.calendarTasks.filter(function (x) { return x.id !== t.id; });
@@ -1340,7 +727,7 @@
         });
       }
 
-            function showPopup(title, text, buttons) {
+      function showPopup(title, text, buttons) {
         if (document.getElementById('fuPopup')) return;
         const box = document.createElement('div');
         box.id = 'fuPopup';
@@ -1364,9 +751,7 @@
         const who = t.reminder.who || 'PM';
         const label = t.project + ': ' + t.task;
         if (t.reminder.count >= 3) {
-          t.status = 'Work Hold';
-          delete t.reminder;
-          saveState(); renderMainContent();
+          t.status = 'Work Hold'; delete t.reminder; saveState(); renderMainContent();
           showPopup('Task put on hold', label + '. No reply 24 hours after the third follow-up to ' + who + '.', [['OK']]);
           return;
         }
@@ -1379,60 +764,361 @@
         ]);
       }
 
-            function renderCalendar() {
+      /* Renderers */
+      function renderDashboard() {
+        const activeProjects = state.projects.filter(function (p) { return p.lifecycle === 'Active'; });
+        const red = activeProjects.filter(function (p) { return p.status === 'Red'; }).length;
+        const yellow = activeProjects.filter(function (p) { return p.status === 'Yellow'; }).length;
+        const green = activeProjects.filter(function (p) { return p.status === 'Green'; }).length;
+        const unassigned = activeProjects.filter(function (p) { return !p.exec || p.exec === '(not assigned)'; }).length;
+        const todaysTasks = state.calendarTasks.filter(function (t) { return t.date === TODAY_ISO && isLive(t.project); });
+        const execNames = ['Deepak', 'Jyoti', 'Manish Singh', 'Pradhuman', 'Rajnish', 'Shahid'];
+        const weeklyCRProjects = getWeeklyCRProjects(21, 27);
+
+        return '<div class="space-y-6 fade-in">' +
+          '<div class="grid grid-cols-2 lg:grid-cols-5 gap-4">' +
+            '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"><p class="text-xs font-medium text-slate-500">Total Active Projects</p><p class="text-2xl font-bold text-slate-900 mt-1.5">' + activeProjects.length + '</p></div>' +
+            '<div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-sm"><p class="text-xs font-medium text-rose-600">Red Accounts</p><p class="text-2xl font-bold text-rose-600 mt-1.5">' + red + '</p></div>' +
+            '<div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm"><p class="text-xs font-medium text-amber-600">Yellow Accounts</p><p class="text-2xl font-bold text-amber-600 mt-1.5">' + yellow + '</p></div>' +
+            '<div class="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm"><p class="text-xs font-medium text-emerald-600">Green Accounts</p><p class="text-2xl font-bold text-emerald-600 mt-1.5">' + green + '</p></div>' +
+            '<div class="bg-white rounded-2xl border border-blue-200 p-4 shadow-sm col-span-2 lg:col-span-1"><p class="text-xs font-medium text-blue-600">Unassigned Execs</p><p class="text-2xl font-bold text-blue-600 mt-1.5">' + unassigned + '</p></div>' +
+          '</div>' +
+          '<div class="bg-gradient-to-r from-[#0f172a] to-blue-700 text-white rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">' +
+            '<div><p class="text-[11px] font-semibold uppercase tracking-wider text-blue-200">Quick Actions • ' + TODAY_LABEL + '</p><h3 class="text-base font-bold mt-1">Daily Automation &amp; EOD Reporting</h3><p class="text-xs text-blue-100 mt-0.5">Always CC Rupali Mam (+ Patrick Sir on MPR). Daily popup reminder fires automatically at 9:30 PM.</p></div>' +
+            '<div class="flex flex-wrap gap-2 shrink-0"><button id="dashTestPopupBtn" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-semibold transition">Test 9:30 PM Reminder Popup</button><button id="dashEodBtn" class="px-3.5 py-2 rounded-xl bg-white text-[#0f172a] hover:bg-blue-50 text-xs font-bold transition">Send EOD Report (' + REPORT_EMAIL + ')</button></div>' +
+          '</div>' +
+          '<div class="bg-white rounded-2xl border border-blue-200 ring-1 ring-blue-50 shadow-sm overflow-hidden">' +
+            '<div class="px-5 py-3.5 bg-blue-50/70 border-b border-blue-100 flex flex-wrap items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-slate-900">Today\'s Tasks &amp; Deliverables (' + formatSheetDate(TODAY_ISO) + ')</h3><p class="text-xs text-slate-600">Inline status updates sync directly with Calendar &amp; EOD Reports.</p></div><button id="dashOpenCalBtn" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Open Full Calendar</button></div>' +
+            '<div class="overflow-x-auto"><table class="w-full min-w-[680px] text-left text-xs"><thead class="bg-slate-50 border-b border-slate-100 text-[11px] text-slate-500 uppercase"><tr><th class="px-4 py-2.5">Task / Deliverable</th><th class="px-4 py-2.5">Project</th><th class="px-4 py-2.5">PM / Exec</th><th class="px-4 py-2.5 w-36">Status</th></tr></thead><tbody class="divide-y divide-slate-100">' +
+              todaysTasks.map(function (t) {
+                const extraCR = t.isWeeklyCR ? '<div class="mt-1.5 flex flex-wrap gap-1.5">' + (weeklyCRProjects.length ? weeklyCRProjects.map(function (p) { return '<span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-semibold">' + esc(p.domain) + ' (CR ' + p.cr + ')</span>'; }).join('') : '<span class="text-[11px] text-slate-400">No active CR dates this week</span>') + '</div>' : '';
+                return '<tr class="hover:bg-slate-50"><td class="px-4 py-3 font-semibold text-slate-900">' + esc(t.task) + extraCR + '</td><td class="px-4 py-3 text-slate-700 font-medium whitespace-nowrap">' + esc(t.project) + '</td><td class="px-4 py-3 text-slate-500 whitespace-nowrap">' + esc(t.pm) + ' / ' + esc(t.executive) + '</td><td class="px-4 py-3 whitespace-nowrap"><select data-dash-status="' + t.id + '" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + statusOptions(t) + '</select></td></tr>';
+              }).join('') +
+            '</tbody></table></div>' +
+          '</div>' +
+          '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"><h3 class="text-sm font-bold text-slate-900 mb-4">Executive Workload Breakdown</h3><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">' +
+            execNames.map(function (name) {
+              const assigned = activeProjects.filter(function (p) { return p.exec === name; });
+              return '<div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200"><div class="flex items-center justify-between mb-1.5"><span class="font-bold text-xs text-slate-900">' + esc(name) + '</span><span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[11px] font-bold">' + assigned.length + ' proj</span></div><p class="text-[11px] text-slate-600 leading-relaxed">' + (assigned.length ? assigned.map(function (p) { return esc(p.domain); }).join(', ') : 'None assigned') + '</p></div>';
+            }).join('') +
+          '</div></div></div>';
+      }
+
+      let lu = null;
+      function presetRange(kind) {
+        const dow = new Date(TODAY_ISO + 'T12:00:00').getDay();
+        if (kind === 'month') {
+          const d = new Date(TODAY_ISO + 'T12:00:00');
+          return { from: TODAY_ISO.slice(0, 8) + '01', to: new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA'), hold: false };
+        }
+        const from = kind === 'week' ? addDays(TODAY_ISO, (8 - dow) % 7) : TODAY_ISO;
+        return { from: from, to: addDays(from, 7), hold: false };
+      }
+
+      function lineupData() {
+        if (!lu) lu = presetRange('week');
+        state.provided = state.provided || {}; state.excluded = state.excluded || {};
+        const out = { mpr: [], dc: [] };
+        for (let d = lu.from, i = 0; d && d <= lu.to && i < 62; d = addDays(d, 1), i++) {
+          state.projects.forEach(function (p) {
+            if (!lu.hold && p.lifecycle !== 'Active') return;
+            ['mpr', 'dc'].forEach(function (k) {
+              if (dayNum(p[k]) !== Number(d.slice(8))) return;
+              const key = k + '|' + normalizeDomain(p.domain) + '|' + d;
+              out[k].push({ key: key, p: p, date: d, given: state.provided[key] || d, on: !state.excluded[key] });
+            });
+          });
+        }
+        return out;
+      }
+
+      function lineupEmail(data) {
+        const range = shortDate(lu.from) + ' to ' + shortDate(lu.to);
+        const td = 'border:1px solid #9ca3af;padding:6px 10px;text-align:left;';
+        function name(r) { return r.p.domain.charAt(0).toUpperCase() + r.p.domain.slice(1); }
+        const tables = [
+          { title: 'Monthly Reporting Line Up', rows: data.mpr, head: ['S.N.', 'Project', 'Type of Reporting', 'Reporting Date', 'Manager', 'Executive', 'SMO Team', 'PPC Team', 'Provided Date'], cells: function (r, n) { return [n, name(r), r.p.services, Number(r.date.slice(8)), r.p.manager || 'Kirti', r.p.exec, r.p.smo || '', r.p.ppc || '', Number(r.given.slice(8))]; } },
+          { title: '15 Days Reporting Line Up', rows: data.dc, head: ['S.N.', 'Project', 'Reporting Date', 'Manager', 'Executive name', 'Provided Date'], cells: function (r, n) { return [n, name(r), Number(r.date.slice(8)), r.p.manager || 'Kirti', r.p.exec, Number(r.given.slice(8))]; } }
+        ];
+        const intro = 'Please find the Monthly Reporting Line Up: ' + range + '. Please check & Suggest if you need any changes.';
+        let html = '<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#000">Hello Ma’am,<br>' + esc(intro) + '<br>';
+        let text = 'Hello Ma’am,\n' + intro + '\n';
+        tables.forEach(function (t) {
+          const rows = t.rows.filter(function (r) { return r.on; }).map(function (r, i) { return t.cells(r, i + 1); });
+          if (!rows.length) return;
+          const title = t.title + ': ' + range;
+          html += '<b>' + title + '</b><table style="border-collapse:collapse"><tr>' + t.head.map(function (h) { return '<th style="' + td + 'background:#e5e7eb">' + h + '</th>'; }).join('') + '</tr>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="' + td + '">' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table><br>';
+          text += '\n' + title + '\n' + [t.head].concat(rows).map(function (r) { return r.join(' | '); }).join('\n') + '\n';
+        });
+        const sign = ['Thanks & Regards,', 'Kirti Munjal', 'SEO Manager'];
+        return { subject: 'Monthly Reporting Line Up: ' + range, html: html + sign.map(esc).join('<br>') + '</div>', text: text + '\n' + sign.join('\n') };
+      }
+
+      function teamPanel() {
+        const field = 'class="w-full mt-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-normal text-slate-900"';
+        const btn = 'class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold"';
+        const lists = { manager: ['Kirti'].concat(PM_OPTIONS.filter(function (n) { return n !== 'Unassigned'; })), exec: EXEC_OPTIONS, smo: [''].concat(state.team.smo), ppc: [''].concat(state.team.ppc) };
+        const rows = state.projects.map(function (p) {
+          function wrap(label, control) { return '<label class="text-[11px] font-semibold text-slate-500">' + label + control + '</label>'; }
+          function input(k, label) { return wrap(label, '<input data-team="' + k + '" data-id="' + p.id + '" value="' + esc(p[k]) + '" ' + field + '>'); }
+          function select(k, label) {
+            const value = k === 'manager' ? p.manager || 'Kirti' : p[k] || '';
+            const options = lists[k].indexOf(value) < 0 ? lists[k].concat(value) : lists[k];
+            return wrap(label, '<select data-team="' + k + '" data-id="' + p.id + '" ' + field + '>' + options.map(function (o) { return '<option value="' + esc(o) + '"' + (o === value ? ' selected' : '') + '>' + esc(o || '—') + '</option>'; }).join('') + '</select>');
+          }
+          return '<div class="py-3 border-t border-slate-100' + (p.lifecycle === 'Active' ? '' : ' bg-slate-50') + '"><div class="flex justify-between items-center gap-2 mb-2"><strong class="text-xs">' + esc(p.domain) + '</strong><select data-team="lifecycle" data-id="' + p.id + '" aria-label="Status" class="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div><div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">' + input('services', 'Type of reporting') + input('mpr', 'Monthly day') + input('dc', '15-day (DC) day') + select('manager', 'Manager') + select('exec', 'Executive') + select('smo', 'SMO team') + select('ppc', 'PPC team') + '</div></div>';
+        }).join('');
+        return '<div class="bg-white rounded-2xl border border-slate-200 p-5"><div class="flex flex-wrap justify-between gap-3 mb-3"><div><h3 class="text-sm font-bold">Reporting Lineup: Projects &amp; Team</h3><p class="text-xs text-slate-500">Changes feed the email below.</p></div><button id="luAddProject" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">+ Add Project</button></div><div class="flex flex-wrap gap-2 mb-3"><select id="luRole" aria-label="Role" ' + btn + '><option value="exec">Executive</option><option value="manager">Manager / PM</option><option value="smo">SMO team</option><option value="ppc">PPC team</option></select><input id="luName" placeholder="Name" aria-label="Name" class="px-3 py-2 rounded-xl border border-slate-200 text-xs"><button id="luAddPerson" ' + btn + '>+ Add person</button></div>' + rows + '</div>';
+      }
+
+      function renderLineup() {
+        const data = lineupData();
+        const mail = lineupEmail(data);
+        const btn = 'class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold"';
+        const date = 'class="px-3 py-2 rounded-xl border border-slate-200 text-xs"';
+        const adjust = [['mpr', 'Monthly'], ['dc', '15 days']].map(function (g) {
+          return '<h4 class="text-xs font-bold text-slate-500 mt-3">' + g[1] + ' (' + data[g[0]].length + ')</h4>' + data[g[0]].map(function (r) {
+            return '<div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 text-xs"><label><input type="checkbox" data-inc="' + esc(r.key) + '"' + (r.on ? ' checked' : '') + '> <strong>' + esc(r.p.domain) + '</strong> • ' + formatSheetDate(r.date) + '</label><label class="text-slate-500">Provided date <input type="date" data-given="' + esc(r.key) + '" value="' + r.given + '" ' + date + '></label></div>';
+          }).join('');
+        }).join('');
+        return '<div class="space-y-4 fade-in">' + teamPanel() + '<div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"><div><h3 class="text-sm font-bold">Reporting Lineup Email</h3><p class="text-xs text-slate-500">Pick the dates. The email includes every project whose monthly or 15-day reporting day falls in the range.</p></div><div class="flex flex-wrap items-end gap-2 text-xs"><label>From<br><input type="date" id="luFrom" value="' + lu.from + '" ' + date + '></label><label>To<br><input type="date" id="luTo" value="' + lu.to + '" ' + date + '></label><button data-preset="week" ' + btn + '>Next week (Mon–Mon)</button><button data-preset="days" ' + btn + '>Next 7 days</button><button data-preset="month" ' + btn + '>This month</button></div><label class="block text-xs"><input type="checkbox" id="luHold"' + (lu.hold ? ' checked' : '') + '> Include On Hold / Closed projects</label><div class="flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button id="luCopy" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold">Copy Email (with tables)</button><button id="luText" ' + btn + '>Copy Plain Text</button><button id="luSubject" ' + btn + '>Copy Subject</button></div><p class="text-xs text-slate-500"><strong>Subject:</strong> ' + esc(mail.subject) + ' • <strong>To:</strong> Rupali Ma’am</p><div class="border border-slate-200 rounded-xl p-4 overflow-x-auto bg-white"><div id="luPreview">' + mail.html + '</div></div></div><details open class="bg-white rounded-2xl border border-slate-200 p-4"><summary class="text-xs font-bold cursor-pointer">Adjust this email: include or exclude rows and set provided dates</summary>' + adjust + '</details></div>';
+      }
+
+      function bindLineup(el) {
+        function on(id, ev, fn) { document.getElementById(id).addEventListener(ev, fn); }
+        function redraw() { saveState(); renderMainContent(); }
+        el.querySelectorAll('[data-team]').forEach(function (c) {
+          c.addEventListener('change', function () {
+            const p = state.projects.find(function (x) { return x.id === c.dataset.id; });
+            if (!p) return;
+            p[c.dataset.team] = c.value.trim();
+            syncProjectAcrossCRM(p.domain, p);
+            redraw();
+          });
+        });
+        on('luAddProject', 'click', openNewProjectModal);
+        on('luAddPerson', 'click', function () {
+          const role = document.getElementById('luRole').value;
+          const name = document.getElementById('luName').value.trim();
+          if (!name) { showToast('Enter a name first', true); return; }
+          if (state.team[role].indexOf(name) < 0) state.team[role].push(name);
+          const list = role === 'exec' ? EXEC_OPTIONS : role === 'manager' ? PM_OPTIONS : null;
+          if (list && list.indexOf(name) < 0) list.push(name);
+          redraw(); showToast('Added ' + name, false);
+        });
+        on('luFrom', 'change', function (e) { if (e.target.value) { lu.from = e.target.value; redraw(); } });
+        on('luTo', 'change', function (e) { if (e.target.value) { lu.to = e.target.value; redraw(); } });
+        on('luHold', 'change', function (e) { lu.hold = e.target.checked; redraw(); });
+        el.querySelectorAll('[data-preset]').forEach(function (b) { b.addEventListener('click', function () { lu = presetRange(b.dataset.preset); redraw(); }); });
+        el.querySelectorAll('[data-inc]').forEach(function (c) { c.addEventListener('change', function () { state.excluded[c.dataset.inc] = !c.checked; redraw(); }); });
+        el.querySelectorAll('[data-given]').forEach(function (c) { c.addEventListener('change', function () { state.provided[c.dataset.given] = c.value; redraw(); }); });
+        on('luText', 'click', function () { copyText(lineupEmail(lineupData()).text); });
+        on('luSubject', 'click', function () { copyText(lineupEmail(lineupData()).subject); });
+        on('luCopy', 'click', function () {
+          const range = document.createRange();
+          range.selectNodeContents(document.getElementById('luPreview'));
+          const sel = window.getSelection();
+          sel.removeAllRanges(); sel.addRange(range);
+          const ok = document.execCommand('copy');
+          sel.removeAllRanges();
+          showToast(ok ? 'Email copied with tables' : 'Copy failed: select the preview and copy it', !ok);
+        });
+      }
+
+      function sendEodNow(btn) {
+        btn.disabled = true; btn.textContent = 'Sending…';
+        fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'sendEOD', payload: { subject: 'SEO CRM EOD Report — ' + formatSheetDate(TODAY_ISO), body: buildEODReportText() } }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (d.status !== 'sent') throw new Error('update and redeploy the Apps Script'); showToast('EOD report sent to ' + REPORT_EMAIL, false); })
+          .catch(function (e) { showToast('Not sent: ' + e.message, true); })
+          .finally(function () { btn.disabled = false; btn.textContent = 'Send EOD Report'; });
+      }
+
+      function renderColourCodeSection() {
+        const active = state.projects.filter(function (p) { return isLive(p.domain); });
+        const groups = { Red: [], Yellow: [], Green: [] };
+        active.forEach(function (p) { (groups[p.status] || groups.Green).push(p); });
+        return '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><h3 class="text-sm font-bold text-slate-900">Projects Colour Code Status</h3><p class="text-xs text-slate-500">Health grouped into Red, Yellow, and Green accounts</p></div><button id="sendColourCodeBtn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Send Colour Code Status Email to Rupali Ma\'am</button></div><div class="grid grid-cols-1 md:grid-cols-3 gap-3">' +
+          ['Red', 'Yellow', 'Green'].map(function (c) {
+            return '<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50"><div class="flex items-center justify-between mb-1.5">' + badge(c) + '<span class="text-xs font-bold text-slate-700">' + groups[c].length + '</span></div><p class="text-[11px] text-slate-600 leading-relaxed">' + (groups[c].length ? groups[c].map(function (p) { return esc(p.domain); }).join(', ') : 'None') + '</p></div>';
+          }).join('') + '</div></div>';
+      }
+
+      const COLOUR_CODE_HISTORY = {
+        'mozwebmedia.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'northranchrvparkaz.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'cbtdr.com': { Sep: 'Red', Oct: 'Red', Nov: 'Red', Dec: 'Green' },
+        'infinitycapitalfinance.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Red', Dec: 'Red' },
+        'dustinwaller.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Yellow', Dec: 'Yellow' },
+        'careformehomecare.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'groutmastertampa.com': { Sep: 'Green', Oct: 'Green', Nov: 'Yellow', Dec: 'Green' },
+        'carolinaeliteevents.com': { Sep: 'Yellow', Oct: 'Yellow', Nov: 'Yellow', Dec: 'Yellow' },
+        'mountainhighstretchandwellness.com': { Sep: 'Green', Oct: 'Green', Nov: 'Green', Dec: 'Green' },
+        'corksandcaps.auction': { Sep: 'Red', Oct: 'Red', Nov: 'Red', Dec: 'Yellow' },
+        'scottbeallfit.com': { Sep: '-', Oct: '-', Nov: '-', Dec: 'Green' },
+        'teamworxmoving.com': { Sep: '-', Oct: '-', Nov: '-', Dec: 'Green' }
+      };
+
+      function openColourCodeEmailModal() {
+        state.colourHistory = state.colourHistory || {};
+        state.projects.forEach(function (p) {
+          const key = normalizeDomain(p.domain);
+          const seed = COLOUR_CODE_HISTORY[key] || {};
+          const existing = state.colourHistory[key] || {};
+          state.colourHistory[key] = {
+            Sep: existing.Sep || seed.Sep || '-', Oct: existing.Oct || seed.Oct || '-', Nov: existing.Nov || seed.Nov || '-',
+            Dec: existing.Dec || seed.Dec || p.status || '-', Jan: existing.Jan || seed.Jan || '-', Feb: existing.Feb || seed.Feb || '-', Mar: existing.Mar || seed.Mar || '-'
+          };
+        });
+        let selectedIds = state.projects.filter(function (p) { return isLive(p.domain); }).map(function (p) { return p.id; });
+        let targetMonth = 'Dec';
+        const monthOptions = [{ short: 'Dec', full: 'December' }, { short: 'Jan', full: 'January' }, { short: 'Feb', full: 'February' }, { short: 'Mar', full: 'March' }];
+        function cellBg(val) { return val === 'Green' ? '#00b050' : val === 'Yellow' ? '#ffff00' : val === 'Red' ? '#ff0000' : '#ffffff'; }
+        function getCols() { const base = ['Sep', 'Oct', 'Nov', 'Dec']; return base.indexOf(targetMonth) >= 0 ? base : base.concat([targetMonth]); }
+        function buildHtml() {
+          const mFull = (monthOptions.find(function (m) { return m.short === targetMonth; }) || { full: targetMonth }).full;
+          const cols = getCols();
+          const th = 'border:1px solid #000;padding:5px 12px;background:#315f4e;color:#ffffff;font-weight:bold;text-align:center;font-family:Calibri,Arial,sans-serif;font-size:13px;';
+          const tdBase = 'border:1px solid #000;padding:4px 10px;font-family:Calibri,Arial,sans-serif;font-size:13px;';
+          const rows = state.projects.filter(function (p) { return selectedIds.indexOf(p.id) >= 0; }).map(function (p) {
+            const h = state.colourHistory[normalizeDomain(p.domain)] || {};
+            const display = p.domain.charAt(0).toUpperCase() + p.domain.slice(1);
+            return '<tr><td style="' + tdBase + 'text-align:left;color:#0000ee;text-decoration:underline;">' + esc(display) + '</td>' + cols.map(function (c) { const v = h[c] || '-'; return '<td style="' + tdBase + 'text-align:center;background:' + cellBg(v) + ';color:#000000;">' + esc(v) + '</td>'; }).join('') + '</tr>';
+          }).join('');
+          return '<div id="ccRichPayload" style="font-family:Times New Roman,serif;font-size:14px;color:#000000;">Please find the Projects Colour Code Status - ' + esc(mFull) + ' Months.<br><br><table border="1" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"><thead><tr><th style="' + th + 'min-width:220px;">Project</th>' + cols.map(function (c) { return '<th style="' + th + 'min-width:65px;">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table><br>Regards<br>Kirti<br>--</div>';
+        }
+        function buildPlain() {
+          const mFull = (monthOptions.find(function (m) { return m.short === targetMonth; }) || { full: targetMonth }).full;
+          const cols = getCols();
+          const lines = state.projects.filter(function (p) { return selectedIds.indexOf(p.id) >= 0; }).map(function (p) {
+            const h = state.colourHistory[normalizeDomain(p.domain)] || {};
+            return p.domain + '\t' + cols.map(function (c) { return h[c] || '-'; }).join('\t');
+          });
+          return 'Please find the Projects Colour Code Status - ' + mFull + ' Months.\n\nProject\t' + cols.join('\t') + '\n' + lines.join('\n') + '\n\nRegards\nKirti\n--';
+        }
+        async function copyRichEmail() {
+          const html = buildHtml(), plain = buildPlain();
+          if (navigator.clipboard && window.ClipboardItem) {
+            try {
+              await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
+              showToast('Email copied with table & colors!', false); return;
+            } catch (e) {}
+          }
+          const holder = document.getElementById('ccEmailPreview');
+          const range = document.createRange(); range.selectNodeContents(holder);
+          const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+          const ok = document.execCommand('copy'); sel.removeAllRanges();
+          showToast(ok ? 'Email copied!' : 'Copy failed — select preview manually', !ok);
+        }
+        function renderModal() {
+          const checks = state.projects.map(function (p) {
+            const h = state.colourHistory[normalizeDomain(p.domain)] || {};
+            const checked = selectedIds.indexOf(p.id) >= 0;
+            const cur = h[targetMonth] || '-';
+            return '<div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 text-xs"><label class="flex items-center gap-2 cursor-pointer truncate"><input type="checkbox" data-cc-chk="' + p.id + '"' + (checked ? ' checked' : '') + ' /><span class="font-medium truncate">' + esc(p.domain) + '</span></label><select data-cc-val="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Green', 'Yellow', 'Red', '-'].map(function (o) { return '<option' + (cur === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>';
+          }).join('');
+          openModal("Colour Code Status Email — Rupali Ma'am",
+            '<div class="space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><label class="text-xs font-semibold text-slate-600">Upcoming Month:</label><div class="flex items-center gap-2"><select id="ccMonthSel" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' + monthOptions.map(function (m) { return '<option value="' + m.short + '"' + (targetMonth === m.short ? ' selected' : '') + '>' + m.full + '</option>'; }).join('') + '</select><button type="button" id="ccResetHistory" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-semibold hover:bg-slate-50">Restore Sep–Dec</button></div></div><div class="max-h-44 overflow-y-auto border border-slate-200 rounded-xl px-3 py-1 bg-slate-50">' + checks + '</div><div class="border border-slate-200 rounded-xl p-3 overflow-x-auto bg-white"><div id="ccEmailPreview">' + buildHtml() + '</div></div><div class="flex justify-end gap-2"><button type="button" id="ccCopyPlain" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">Copy Plain Text</button><button type="button" id="ccCopyHtml" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Copy Email (with colors)</button></div></div>'
+          );
+          document.getElementById('ccMonthSel').addEventListener('change', function (e) { targetMonth = e.target.value; renderModal(); });
+          document.getElementById('ccResetHistory').addEventListener('click', function () { state.colourHistory = {}; saveState(); openColourCodeEmailModal(); showToast('Restored Sep–Dec history', false); });
+          document.querySelectorAll('[data-cc-chk]').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+              const id = cb.getAttribute('data-cc-chk');
+              if (cb.checked && selectedIds.indexOf(id) < 0) selectedIds.push(id);
+              if (!cb.checked) selectedIds = selectedIds.filter(function (x) { return x !== id; });
+              document.getElementById('ccEmailPreview').innerHTML = buildHtml();
+            });
+          });
+          document.querySelectorAll('[data-cc-val]').forEach(function (sel) {
+            sel.addEventListener('change', function () {
+              const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-cc-val'); });
+              if (!p) return;
+              const key = normalizeDomain(p.domain);
+              state.colourHistory[key][targetMonth] = sel.value;
+              if (targetMonth === 'Dec' && ['Red', 'Yellow', 'Green'].indexOf(sel.value) >= 0) p.status = sel.value;
+              saveState();
+              document.getElementById('ccEmailPreview').innerHTML = buildHtml();
+            });
+          });
+          document.getElementById('ccCopyPlain').addEventListener('click', function () { copyText(buildPlain()); });
+          document.getElementById('ccCopyHtml').addEventListener('click', copyRichEmail);
+        }
+        renderModal();
+      }
+
+      function renderProjects() {
+        const filtered = state.projects.filter(function (p) {
+          if (!projShowSuppressed && p.lifecycle !== 'Active') return false;
+          const q = projSearch.trim().toLowerCase();
+          if (q && !(p.domain + ' ' + p.pm + ' ' + p.exec + ' ' + p.services).toLowerCase().includes(q)) return false;
+          if (projStatusFilter !== 'All' && p.status !== projStatusFilter) return false;
+          if (projPmFilter !== 'All' && p.pm !== projPmFilter) return false;
+          if (projExecFilter !== 'All' && p.exec !== projExecFilter) return false;
+          return true;
+        });
+        return '<div class="space-y-4 fade-in"><div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex flex-wrap items-center gap-2 flex-1"><input id="projSearch" value="' + esc(projSearch) + '" placeholder="Search domain, service..." class="px-3 py-2 rounded-xl border border-slate-200 text-xs w-full sm:w-52" /><select id="projStatusFilter" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All', 'Red', 'Yellow', 'Green'].map(function (o) { return '<option value="' + o + '"' + (projStatusFilter === o ? ' selected' : '') + '>Health: ' + o + '</option>'; }).join('') + '</select><select id="projPmFilter" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All'].concat(PM_OPTIONS).map(function (o) { return '<option value="' + o + '"' + (projPmFilter === o ? ' selected' : '') + '>PM: ' + o + '</option>'; }).join('') + '</select><select id="projExecFilter" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All'].concat(EXEC_OPTIONS).map(function (o) { return '<option value="' + o + '"' + (projExecFilter === o ? ' selected' : '') + '>Exec: ' + o + '</option>'; }).join('') + '</select><label class="inline-flex items-center gap-1.5 text-xs text-slate-600 ml-1 cursor-pointer"><input type="checkbox" id="projShowHold"' + (projShowSuppressed ? ' checked' : '') + ' /> Show Hold/Closed</label></div><button id="projAddBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ New Project</button></div><div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"><div class="overflow-x-auto"><table class="w-full min-w-[960px] text-left text-xs"><thead class="bg-slate-50 border-b border-slate-100 text-[11px] text-slate-500 uppercase"><tr><th class="px-4 py-3">Project</th><th class="px-4 py-3">PM</th><th class="px-4 py-3">Executive</th><th class="px-4 py-3">Health</th><th class="px-4 py-3">CR / DC / MPR</th><th class="px-4 py-3">Lifecycle</th><th class="px-4 py-3 text-right">Action</th></tr></thead><tbody class="divide-y divide-slate-100">' +
+          filtered.map(function (p) {
+            return '<tr class="' + (p.lifecycle === 'Active' ? 'hover:bg-slate-50' : 'bg-slate-50/70 opacity-75') + '"><td class="px-4 py-3 whitespace-nowrap"><button data-edit-proj="' + p.id + '" class="font-bold text-slate-900 hover:text-blue-600 hover:underline">' + esc(p.domain) + '</button><div class="text-[11px] text-slate-500">' + esc(p.services) + ' • ' + p.kw + ' KW</div></td><td class="px-4 py-3 whitespace-nowrap"><select data-pm="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium min-w-[110px]">' + PM_OPTIONS.concat(PM_OPTIONS.includes(p.pm) ? [] : [p.pm]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.pm === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></td><td class="px-4 py-3 whitespace-nowrap"><select data-exec="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium min-w-[125px]">' + EXEC_OPTIONS.concat(EXEC_OPTIONS.includes(p.exec) ? [] : [p.exec]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.exec === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></td><td class="px-4 py-3 whitespace-nowrap">' + badge(p.status) + '</td><td class="px-4 py-3 whitespace-nowrap text-slate-600 font-medium">CR ' + p.cr + ' • DC ' + p.dc + ' • MPR ' + p.mpr + '</td><td class="px-4 py-3 whitespace-nowrap"><select data-lifecycle="' + p.id + '" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td><td class="px-4 py-3 text-right whitespace-nowrap"><button data-edit-proj="' + p.id + '" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold">Edit</button></td></tr>';
+          }).join('') + '</tbody></table></div></div>' + renderColourCodeSection() + '</div>';
+      }
+
+      let wfShowArchived = false;
+      function isArchived(chk) { return chk.steps.length > 0 && chk.steps.every(function (st) { return st.done; }); }
+      function renderWorkflows() {
+        return '<div class="space-y-5 fade-in"><div class="flex items-center justify-between gap-2"><p class="text-xs text-slate-600">Pre-loaded onboarding checklists with progress bars.</p><button id="wfArchiveBtn" class="ml-auto px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' + (wfShowArchived ? 'Back to active workflows' : 'Archived (' + state.checklists.filter(isArchived).length + ')') + '</button><button id="addWfBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ New Workflow</button></div><div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
+          state.checklists.filter(function (chk) { return isArchived(chk) === wfShowArchived; }).map(function (chk) {
+            const done = chk.steps.filter(function (s) { return s.done; }).length;
+            const pct = chk.steps.length ? Math.round((done / chk.steps.length) * 100) : 0;
+            const complete = chk.steps.length > 0 && done === chk.steps.length;
+            return '<div class="rounded-2xl border shadow-sm overflow-hidden flex flex-col ' + (complete ? 'bg-emerald-50 border-emerald-500 border-2' : 'bg-white border-slate-200') + '">' + (complete ? '<div class="bg-emerald-600 text-white text-xs font-bold px-5 py-2">✓ Completed: all tasks done</div>' : '') + '<div class="px-5 py-4 border-b border-slate-100"><div class="flex items-center justify-between"><div><h3 class="text-sm font-bold text-slate-900">' + esc(chk.name) + '</h3><p class="text-[11px] text-slate-500">' + esc(chk.projectDomain) + ' • ' + done + '/' + chk.steps.length + ' done</p></div><span class="text-xs font-bold text-blue-600">' + pct + '%</span></div><div class="w-full h-1.5 rounded-full bg-slate-100 mt-3 overflow-hidden"><div class="h-full bg-blue-600 rounded-full" style="width:' + pct + '%"></div></div></div><div class="p-4 space-y-2 flex-1">' + chk.steps.map(function (st) { return '<label class="flex items-start gap-2.5 p-2 rounded-xl hover:bg-slate-50 cursor-pointer text-xs"><input type="checkbox" data-chk="' + chk.id + '" data-step="' + st.id + '"' + (st.done ? ' checked' : '') + ' class="mt-0.5" /><span class="' + (st.done ? 'line-through text-slate-400' : 'text-slate-700 font-medium') + '">' + esc(st.text) + '</span></label>'; }).join('') + '</div><div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex gap-2"><input id="stepInp_' + chk.id + '" placeholder="Add step..." class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white" /><button data-add-step="' + chk.id + '" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Add</button></div></div>';
+          }).join('') + '</div></div>';
+      }
+
+      let calShowAll = false;
+      function calTone(t, normal) {
+        if (t.status === 'Done') return 'bg-emerald-100 border-l-4 border-emerald-600';
+        if (t.status === ST_REC) return 'bg-emerald-50 border-l-4 border-emerald-300';
+        if (isWaiting(t)) return 'bg-amber-100 border-l-4 border-amber-500';
+        if (t.status === 'Pending' && t.date < TODAY_ISO) return 'bg-rose-100 border-l-4 border-rose-600';
+        return normal;
+      }
+
+      function renderCalendar() {
         const items = state.calendarTasks.filter(function (t) {
           if (!isLive(t.project)) return false;
+          if (selectedDateFilter && t.date !== selectedDateFilter) return false;
           if (calStatusFilter !== 'All') return t.status === calStatusFilter;
-          if (!calShowAll && t.status === 'Done' && t.date !== TODAY_ISO) return false;
+          if (!calShowAll && !selectedDateFilter && t.status === 'Done' && t.date !== TODAY_ISO) return false;
           return true;
         }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
 
         let body = '';
         if (calViewMode === 'table') {
-          body = '<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"><div class="overflow-x-auto"><table class="w-full min-w-[780px] table-fixed text-left text-xs">' +
-            '<thead class="bg-slate-50 border-b border-slate-100 text-[11px] text-slate-500 uppercase"><tr><th class="px-4 py-3 w-36">Date</th><th class="px-4 py-3 w-14">Day</th><th class="px-4 py-3">Task</th><th class="px-4 py-3 w-48">Project</th><th class="px-4 py-3 w-32">Status</th></tr></thead>' +
-            '<tbody class="divide-y divide-slate-100">' +
-              items.map(function (t) {
-                const isToday = t.date === TODAY_ISO;
-                return '<tr class="' + calTone(t, isToday ? 'bg-blue-50/70' : 'hover:bg-slate-50') + '"><td class="px-4 py-2.5 font-semibold whitespace-nowrap">' + esc(formatSheetDate(t.date)) + (isToday ? ' <span class="text-[10px] text-blue-600 font-bold">(TODAY)</span>' : '') + '</td><td class="px-4 py-2.5 text-slate-500">' + esc(t.day) + '</td><td class="px-4 py-2.5 font-medium text-slate-900">' + esc(t.task) + taskTools(t) + '</td><td class="px-4 py-2.5 text-slate-600 truncate">' + esc(t.project) + '</td><td class="px-4 py-2.5"><select data-cal-status="' + t.id + '" class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + statusOptions(t) + '</select></td></tr>';
-              }).join('') +
-            '</tbody></table></div></div>';
+          body = '<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"><div class="overflow-x-auto"><table class="w-full min-w-[780px] table-fixed text-left text-xs"><thead class="bg-slate-50 border-b border-slate-100 text-[11px] text-slate-500 uppercase"><tr><th class="px-4 py-3 w-36">Date</th><th class="px-4 py-3 w-14">Day</th><th class="px-4 py-3">Task</th><th class="px-4 py-3 w-48">Project</th><th class="px-4 py-3 w-32">Status</th></tr></thead><tbody class="divide-y divide-slate-100">' +
+            items.map(function (t) {
+              const isToday = t.date === TODAY_ISO;
+              return '<tr class="' + calTone(t, isToday ? 'bg-blue-50/70' : 'hover:bg-slate-50') + '"><td class="px-4 py-2.5 font-semibold whitespace-nowrap">' + esc(formatSheetDate(t.date)) + (isToday ? ' <span class="text-[10px] text-blue-600 font-bold">(TODAY)</span>' : '') + '</td><td class="px-4 py-2.5 text-slate-500">' + esc(t.day) + '</td><td class="px-4 py-2.5 font-medium text-slate-900">' + esc(t.task) + taskTools(t) + '</td><td class="px-4 py-2.5 text-slate-600 truncate">' + esc(t.project) + '</td><td class="px-4 py-2.5"><select data-cal-status="' + t.id + '" class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold">' + statusOptions(t) + '</select></td></tr>';
+            }).join('') + '</tbody></table></div></div>';
         } else {
           const groups = {};
-          items.forEach(function (t) {
-            if (!groups[t.date]) groups[t.date] = { day: t.day, rows: [] };
-            groups[t.date].rows.push(t);
-          });
+          items.forEach(function (t) { if (!groups[t.date]) groups[t.date] = { day: t.day, rows: [] }; groups[t.date].rows.push(t); });
           body = Object.keys(groups).sort().map(function (dt) {
-            const g = groups[dt];
-            const isToday = dt === TODAY_ISO;
-            return '<div class="bg-white rounded-2xl border ' + (isToday ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200') + ' shadow-sm overflow-hidden">' +
-              '<div class="px-4 py-2.5 ' + (isToday ? 'bg-blue-50 text-blue-900' : 'bg-slate-50 text-slate-800') + ' border-b border-slate-100 flex items-center justify-between text-xs font-bold">' +
-                '<span>' + esc(formatSheetDate(dt)) + ' (' + esc(g.day) + ')' + (isToday ? ' — TODAY' : '') + '</span><span class="text-[11px] font-medium text-slate-500">' + g.rows.length + ' task(s)</span>' +
-              '</div><div class="divide-y divide-slate-100">' +
-                g.rows.map(function (t) {
-                  return '<div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ' + calTone(t, 'hover:bg-slate-50') + '">' +
-                    '<div><p class="font-semibold text-slate-900">' + esc(t.task) + '</p><p class="text-[11px] text-slate-500">' + esc(t.project) + ' • PM: ' + esc(t.pm) + ' • Exec: ' + esc(t.executive) + '</p>' + taskTools(t) + '</div>' +
-                    '<select data-cal-status="' + t.id + '" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold shrink-0">' + statusOptions(t) + '</select>' +
-                  '</div>';
-                }).join('') +
-              '</div></div>';
+            const g = groups[dt], isToday = dt === TODAY_ISO;
+            return '<div class="bg-white rounded-2xl border ' + (isToday ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200') + ' shadow-sm overflow-hidden"><div class="px-4 py-2.5 ' + (isToday ? 'bg-blue-50 text-blue-900' : 'bg-slate-50 text-slate-800') + ' border-b border-slate-100 flex items-center justify-between text-xs font-bold"><span>' + esc(formatSheetDate(dt)) + ' (' + esc(g.day) + ')' + (isToday ? ' — TODAY' : '') + '</span><span class="text-[11px] font-medium text-slate-500">' + g.rows.length + ' task(s)</span></div><div class="divide-y divide-slate-100">' +
+              g.rows.map(function (t) {
+                return '<div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ' + calTone(t, 'hover:bg-slate-50') + '"><div><p class="font-semibold text-slate-900">' + esc(t.task) + '</p><p class="text-[11px] text-slate-500">' + esc(t.project) + ' • PM: ' + esc(t.pm) + ' • Exec: ' + esc(t.executive) + '</p>' + taskTools(t) + '</div><select data-cal-status="' + t.id + '" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold shrink-0">' + statusOptions(t) + '</select></div>';
+              }).join('') + '</div></div>';
           }).join('') || '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No deliverables found.</div>';
         }
 
-        return '<div class="space-y-4 fade-in">' +
-          '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">' +
-            '<div class="flex flex-wrap items-center gap-2">' +
-              '<button id="calAllBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white">' + (calShowAll ? 'Show pending & today only' : 'Show all tasks') + ' </button>' +
-              '<button id="calGroupedBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'grouped' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Grouped by Date</button>' +
-              '<button id="calTableBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'table' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Aligned Table</button>' +
-              '<select id="calStatusSel" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All'].concat(ALL_STATUS).map(function (o) { return '<option value="' + o + '"' + (calStatusFilter === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>' +
-              '<label class="hidden"><input type="checkbox" id="calShowHold"' + (calShowSuppressed ? ' checked' : '') + ' /> Show Hold/Closed</label>' +
-            '</div>' +
-            '<button id="addDelivBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ Add Deliverable</button>' +
-          '</div>' +
-          '<div class="space-y-4">' + body + '</div>' +
-        '</div>';
+        const stickyBar = '<div class="sticky top-14 z-10 bg-white/95 backdrop-blur border border-slate-200 rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-2">' +
+          '<div class="flex flex-wrap items-center gap-2"><label class="text-xs font-semibold text-slate-600">View Date:</label><input type="date" id="calDatePicker" value="' + esc(selectedDateFilter) + '" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' + (selectedDateFilter ? '<button type="button" id="calDateClear" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">Show All Dates</button>' : '') + '</div>' +
+          '<div class="flex items-center gap-2"><button type="button" id="stickyAddDelivBtn" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">+ Add Task</button><button type="button" id="stickySyncBtn" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">Sync Sheet</button></div></div>';
+
+        return '<div class="space-y-4 fade-in">' + stickyBar +
+          '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex flex-wrap items-center gap-2"><button id="calAllBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white">' + (calShowAll ? 'Show pending & today only' : 'Show all tasks') + '</button><button id="calGroupedBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'grouped' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Grouped by Date</button><button id="calTableBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'table' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Aligned Table</button><select id="calStatusSel" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All'].concat(ALL_STATUS).map(function (o) { return '<option value="' + o + '"' + (calStatusFilter === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select><label class="hidden"><input type="checkbox" id="calShowHold"' + (calShowSuppressed ? ' checked' : '') + ' /> Show Hold/Closed</label></div><button id="addDelivBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ Add Deliverable</button></div>' +
+          '<div class="space-y-4">' + body + '</div></div>';
       }
 
       function emailSelect(id, options, value) {
@@ -1451,58 +1137,14 @@
           { title: '7. Monthly Report (MPR)', to: 'PM (CC Rupali Mam + Patrick Sir)', body: 'Hi ' + emailVars.pm + ',\n\nPlease find attached the Monthly Report (MPR) for ' + emailVars.project + '. Rankings were verified by me.\n\nThanks,\nKirti' },
           { title: '8. Weekly Reporting Lineup', to: 'Rupali Mam', body: "Hello Ma'am,\n\nPlease find the Weekly Reporting Lineup (" + emailVars.startDate + " to " + emailVars.endDate + "). Please review and suggest any changes.\n\nThanks,\nKirti" }
         ];
-
-        return '<div class="space-y-5 fade-in">' +
-          '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label>' + emailSelect('evProject', state.projects.map(function (p) { return p.domain; }), emailVars.project) + '</div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label>' + emailSelect('evPm', PM_OPTIONS, emailVars.pm) + '</div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label>' + emailSelect('evExec', EXEC_OPTIONS, emailVars.exec) + '</div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Date</label><input id="evDate" value="' + esc(emailVars.date) + '" class="w-full px-3 py-1.5 rounded-lg border border-slate-200" /></div>' +
-          '</div>' +
-          '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
-            templates.map(function (t) {
-              return '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col"><div class="flex items-start justify-between gap-2 mb-2"><div><h3 class="text-xs font-bold text-slate-900">' + esc(t.title) + '</h3><p class="text-[11px] text-slate-500">To: ' + esc(t.to) + '</p></div><button data-copy-tpl class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold">Copy</button></div><pre class="flex-1 bg-slate-50 rounded-xl p-3 text-[11px] text-slate-700 whitespace-pre-wrap font-sans border border-slate-100">' + esc(t.body) + '</pre></div>';
-            }).join('') +
-          '</div>' +
-        '</div>';
+        return '<div class="space-y-5 fade-in"><div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label>' + emailSelect('evProject', state.projects.map(function (p) { return p.domain; }), emailVars.project) + '</div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label>' + emailSelect('evPm', PM_OPTIONS, emailVars.pm) + '</div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label>' + emailSelect('evExec', EXEC_OPTIONS, emailVars.exec) + '</div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Date</label><input id="evDate" value="' + esc(emailVars.date) + '" class="w-full px-3 py-1.5 rounded-lg border border-slate-200" /></div></div><div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
+          templates.map(function (t) { return '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col"><div class="flex items-start justify-between gap-2 mb-2"><div><h3 class="text-xs font-bold text-slate-900">' + esc(t.title) + '</h3><p class="text-[11px] text-slate-500">To: ' + esc(t.to) + '</p></div><button data-copy-tpl class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-semibold">Copy</button></div><pre class="flex-1 bg-slate-50 rounded-xl p-3 text-[11px] text-slate-700 whitespace-pre-wrap font-sans border border-slate-100">' + esc(t.body) + '</pre></div>'; }).join('') + '</div></div>';
       }
 
       function renderAutomation() {
         const eodText = buildEODReportText();
         const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
-
-        return '<div class="space-y-6 fade-in">' +
-          '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">' +
-            '<div><h3 class="text-sm font-bold text-slate-900">⏰ 9:30 PM Daily Reminder Popup</h3><p class="text-xs text-slate-600 mt-1">Checks every minute for <strong>21:30</strong> local time. If any task for today is still Pending, opens a popup alert &amp; browser notification (status: <strong>' + esc(notifPerm) + '</strong>).</p></div>' +
-            '<div class="flex flex-wrap gap-2 shrink-0">' +
-              '<button id="enableNotifBtn" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold">Enable Browser Notifications</button>' +
-              '<button id="testPopupNowBtn" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">Test 9:30 PM Popup Now</button>' +
-            '</div>' +
-          '</div>' +
-
-          '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">' +
-            '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
-              '<div><h3 class="text-sm font-bold text-slate-900">📧 End-of-Day Work Report Generator</h3><p class="text-xs text-slate-500">Ready to send to <strong>' + REPORT_EMAIL + '</strong></p></div>' +
-              '<div class="flex gap-2">' +
-                '<button id="copyEodBtn" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold">Copy Report</button>' +
-                '<button id="sendEodBtn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Send EOD Report</button>' +
-              '</div>' +
-            '</div>' +
-            '<pre id="eodPreviewBox" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-700 whitespace-pre-wrap font-mono">' + esc(eodText) + '</pre>' +
-          '</div>' +
-
-          '<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">' +
-            '<div><h3 class="text-sm font-bold text-slate-900">🔗 Google Sheet Sync &amp; CSV Import</h3><p class="text-xs text-slate-500">Reference sheet: <a href="' + DEFAULT_SHEET_URL + '" target="_blank" class="text-blue-600 underline">seo-workflow-tracker-v2</a></p></div>' +
-            '<div class="flex flex-col sm:flex-row gap-2">' +
-              '<input id="sheetUrlInp" value="' + esc(DEFAULT_SHEET_URL) + '" placeholder="Paste Google Sheet CSV export URL..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs" />' +
-              '<button id="saveSheetUrlBtn" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Save URL</button>' +
-            '</div>' +
-            '<div class="flex flex-wrap items-center gap-3 pt-1">' +
-              '<label class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 text-xs font-semibold cursor-pointer">Upload CSV Export<input id="csvUploadInput" type="file" accept=".csv,text/csv" class="hidden" /></label>' +
-              '<span class="text-[11px] text-slate-500">' + (state.lastSyncAt ? 'Last synced: ' + esc(state.lastSyncAt) : 'No CSV uploaded yet') + '</span>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
+        return '<div class="space-y-6 fade-in"><div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"><div><h3 class="text-sm font-bold text-slate-900">⏰ 9:30 PM Daily Reminder Popup</h3><p class="text-xs text-slate-600 mt-1">Checks every minute for <strong>21:30</strong> local time. If any task for today is still Pending, opens a popup alert &amp; browser notification (status: <strong>' + esc(notifPerm) + '</strong>).</p></div><div class="flex flex-wrap gap-2 shrink-0"><button id="enableNotifBtn" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold">Enable Browser Notifications</button><button id="testPopupNowBtn" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">Test 9:30 PM Popup Now</button></div></div><div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div><h3 class="text-sm font-bold text-slate-900">📧 End-of-Day Work Report Generator</h3><p class="text-xs text-slate-500">Ready to send to <strong>' + REPORT_EMAIL + '</strong></p></div><div class="flex gap-2"><button id="copyEodBtn" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold">Copy Report</button><button id="sendEodBtn" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Send EOD Report</button></div></div><pre id="eodPreviewBox" class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-700 whitespace-pre-wrap font-mono">' + esc(eodText) + '</pre></div><div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"><div><h3 class="text-sm font-bold text-slate-900">🔗 Google Sheet Sync &amp; CSV Import</h3><p class="text-xs text-slate-500">Reference sheet: <a href="' + DEFAULT_SHEET_URL + '" target="_blank" class="text-blue-600 underline">seo-workflow-tracker-v2</a></p></div><div class="flex flex-col sm:flex-row gap-2"><input id="sheetUrlInp" value="' + esc(DEFAULT_SHEET_URL) + '" placeholder="Paste Google Sheet CSV export URL..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs" /><button id="saveSheetUrlBtn" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Save URL</button></div><div class="flex flex-wrap items-center gap-3 pt-1"><label class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 text-xs font-semibold cursor-pointer">Upload CSV Export<input id="csvUploadInput" type="file" accept=".csv,text/csv" class="hidden" /></label><span class="text-[11px] text-slate-500">' + (state.lastSyncAt ? 'Last synced: ' + esc(state.lastSyncAt) : 'No CSV uploaded yet') + '</span></div></div></div>';
       }
 
       /* Modals & Drawers */
@@ -1510,110 +1152,44 @@
         const p = state.projects.find(function (x) { return x.id === projId; });
         if (!p) return;
         openDrawer('Edit ' + p.domain,
-          '<div class="space-y-3">' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Domain</label><input id="edDomain" value="' + esc(p.domain) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '<div class="grid grid-cols-2 gap-3">' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label><select id="edPm" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + PM_OPTIONS.concat(PM_OPTIONS.includes(p.pm) ? [] : [p.pm]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.pm === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label><select id="edExec" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + EXEC_OPTIONS.concat(EXEC_OPTIONS.includes(p.exec) ? [] : [p.exec]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.exec === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div>' +
-            '</div>' +
-            '<div class="grid grid-cols-2 gap-3">' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Package / Services</label><input id="edServices" value="' + esc(p.services) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Keywords</label><input id="edKw" type="number" value="' + p.kw + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '</div>' +
-            '<div class="grid grid-cols-3 gap-3">' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Health</label><select id="edStatus" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Red', 'Yellow', 'Green'].map(function (o) { return '<option' + (p.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Lifecycle</label><select id="edLifecycle" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Hold Date</label><input id="edHoldDate" type="date" value="' + esc(p.holdDate || '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '</div>' +
-            '<div class="grid grid-cols-3 gap-3">' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">CR Day</label><input id="edCr" type="number" value="' + p.cr + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">DC Day</label><input id="edDc" type="number" value="' + p.dc + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">MPR Day</label><input id="edMpr" type="number" value="' + p.mpr + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '</div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Next Action / Notes</label><textarea id="edNext" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200">' + esc(p.nextAction || '') + '</textarea></div>' +
-            '<div class="pt-3 flex items-center justify-between border-t border-slate-100">' +
-              '<button id="drDel" class="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Delete</button>' +
-              '<button id="drSave" class="px-5 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 font-semibold">Save &amp; Sync</button>' +
-            '</div>' +
-          '</div>'
+          '<div class="space-y-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Domain</label><input id="edDomain" value="' + esc(p.domain) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label><select id="edPm" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + PM_OPTIONS.concat(PM_OPTIONS.includes(p.pm) ? [] : [p.pm]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.pm === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label><select id="edExec" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + EXEC_OPTIONS.concat(EXEC_OPTIONS.includes(p.exec) ? [] : [p.exec]).map(function (o) { return '<option value="' + esc(o) + '"' + (p.exec === o ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></div></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Package / Services</label><input id="edServices" value="' + esc(p.services) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Keywords</label><input id="edKw" type="number" value="' + p.kw + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div></div><div class="grid grid-cols-3 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Health</label><select id="edStatus" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Red', 'Yellow', 'Green'].map(function (o) { return '<option' + (p.status === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Lifecycle</label><select id="edLifecycle" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + ['Active', 'On Hold', 'Paused', 'Closed'].map(function (o) { return '<option' + (p.lifecycle === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Hold Date</label><input id="edHoldDate" type="date" value="' + esc(p.holdDate || '') + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div></div><div class="grid grid-cols-3 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">CR Day</label><input id="edCr" type="number" value="' + p.cr + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">DC Day</label><input id="edDc" type="number" value="' + p.dc + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">MPR Day</label><input id="edMpr" type="number" value="' + p.mpr + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Next Action / Notes</label><textarea id="edNext" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200">' + esc(p.nextAction || '') + '</textarea></div><div class="pt-3 flex items-center justify-between border-t border-slate-100"><button id="drDel" class="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Delete</button><button id="drSave" class="px-5 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 font-semibold">Save &amp; Sync</button></div></div>'
         );
         document.getElementById('drSave').addEventListener('click', function () {
-          const oldDomain = p.domain;
-          const nd = document.getElementById('edDomain').value.trim();
+          const oldDomain = p.domain, nd = document.getElementById('edDomain').value.trim();
           if (!nd) { showToast('Domain required', true); return; }
-          p.domain = nd;
-          p.pm = document.getElementById('edPm').value;
-          p.exec = document.getElementById('edExec').value;
-          p.services = document.getElementById('edServices').value.trim() || 'SEO';
-          p.kw = Number(document.getElementById('edKw').value) || 0;
-          p.status = document.getElementById('edStatus').value;
-          p.lifecycle = document.getElementById('edLifecycle').value;
+          p.domain = nd; p.pm = document.getElementById('edPm').value; p.exec = document.getElementById('edExec').value;
+          p.services = document.getElementById('edServices').value.trim() || 'SEO'; p.kw = Number(document.getElementById('edKw').value) || 0;
+          p.status = document.getElementById('edStatus').value; p.lifecycle = document.getElementById('edLifecycle').value;
           p.holdDate = p.lifecycle === 'Active' ? '' : (document.getElementById('edHoldDate').value || TODAY_ISO);
-          p.cr = Number(document.getElementById('edCr').value) || 1;
-          p.dc = Number(document.getElementById('edDc').value) || 15;
-          p.mpr = Number(document.getElementById('edMpr').value) || 25;
+          p.cr = Number(document.getElementById('edCr').value) || 1; p.dc = Number(document.getElementById('edDc').value) || 15; p.mpr = Number(document.getElementById('edMpr').value) || 25;
           p.nextAction = document.getElementById('edNext').value.trim();
-          syncProjectAcrossCRM(oldDomain, p);
-          saveState();
-          closeDrawer();
-          renderMainContent();
-          showToast('Saved & synced ' + p.domain, false);
+          syncProjectAcrossCRM(oldDomain, p); saveState(); closeDrawer(); renderMainContent(); showToast('Saved & synced ' + p.domain, false);
         });
         document.getElementById('drDel').addEventListener('click', function () {
           state.projects = state.projects.filter(function (x) { return x.id !== p.id; });
-          saveState();
-          closeDrawer();
-          renderMainContent();
-          showToast('Deleted ' + p.domain, false);
+          saveState(); closeDrawer(); renderMainContent(); showToast('Deleted ' + p.domain, false);
         });
       }
 
       function openNewProjectModal() {
         openModal('Add New Project',
-          '<div class="space-y-3">' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Domain *</label><input id="npDomain" placeholder="example.com" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '<div class="grid grid-cols-2 gap-3">' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label><select id="npPm" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + PM_OPTIONS.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label><select id="npExec" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + EXEC_OPTIONS.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></div>' +
-            '</div>' +
-            '<div class="grid grid-cols-2 gap-3">' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Package</label><input id="npPkg" value="SEO" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Keywords</label><input id="npKw" type="number" value="10" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '</div>' +
-            '<div class="pt-3 flex justify-end gap-2"><button id="npCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="npCreate" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Create</button></div>' +
-          '</div>'
+          '<div class="space-y-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Domain *</label><input id="npDomain" placeholder="example.com" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">PM</label><select id="npPm" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + PM_OPTIONS.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Executive</label><select id="npExec" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">' + EXEC_OPTIONS.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></div></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Package</label><input id="npPkg" value="SEO" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Keywords</label><input id="npKw" type="number" value="10" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div></div><div class="pt-3 flex justify-end gap-2"><button id="npCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="npCreate" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Create</button></div></div>'
         );
         document.getElementById('npCancel').addEventListener('click', closeModal);
         document.getElementById('npCreate').addEventListener('click', function () {
           const domain = document.getElementById('npDomain').value.trim();
           if (!domain) { showToast('Enter a domain', true); return; }
-          state.projects.unshift({
-            id: uid('p'), domain,
-            pm: document.getElementById('npPm').value,
-            exec: document.getElementById('npExec').value,
-            services: document.getElementById('npPkg').value.trim() || 'SEO',
-            kw: Number(document.getElementById('npKw').value) || 10,
-            status: 'Yellow', cr: 1, dc: 15, mpr: 25, nextAction: 'Begin onboarding', lifecycle: 'Active', holdDate: ''
-          });
+          state.projects.unshift({ id: uid('p'), domain, pm: document.getElementById('npPm').value, exec: document.getElementById('npExec').value, services: document.getElementById('npPkg').value.trim() || 'SEO', kw: Number(document.getElementById('npKw').value) || 10, status: 'Yellow', cr: 1, dc: 15, mpr: 25, nextAction: 'Begin onboarding', lifecycle: 'Active', holdDate: '' });
           state.psynced[normalizeDomain(state.projects[0].domain)] = '';
           addOnboarding(state.projects[0]);
-          saveState();
-          closeModal();
-          switchTab(activeTab === 'lineup' ? 'lineup' : 'workflows');
-          showToast('Created ' + domain, false);
+          saveState(); closeModal(); switchTab(activeTab === 'lineup' ? 'lineup' : 'workflows'); showToast('Created ' + domain, false);
         });
       }
 
-      function openNewDeliverableModal() {
+      function openNewDeliverableModal(defaultDate) {
+        const dtVal = defaultDate || selectedDateFilter || TODAY_ISO;
         openModal('Add Deliverable',
-          '<div class="space-y-3">' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Task *</label><input id="ndTask" placeholder="e.g., Send MPR report" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '<div class="grid grid-cols-2 gap-3">' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Date</label><input id="ndDate" type="date" value="' + TODAY_ISO + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-              '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label><select id="ndProj" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option>All projects</option>' + state.projects.map(function (p) { return '<option>' + esc(p.domain) + '</option>'; }).join('') + '</select></div>' +
-            '</div>' +
-            '<div class="pt-3 flex justify-end gap-2"><button id="ndCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="ndSave" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Add</button></div>' +
-          '</div>'
+          '<div class="space-y-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Task *</label><input id="ndTask" placeholder="e.g., Send MPR report" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div class="grid grid-cols-2 gap-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Date</label><input id="ndDate" type="date" value="' + esc(dtVal) + '" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label><select id="ndProj" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option>All projects</option>' + state.projects.map(function (p) { return '<option>' + esc(p.domain) + '</option>'; }).join('') + '</select></div></div><div class="pt-3 flex justify-end gap-2"><button id="ndCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="ndSave" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Add</button></div></div>'
         );
         document.getElementById('ndCancel').addEventListener('click', closeModal);
         document.getElementById('ndSave').addEventListener('click', function () {
@@ -1623,22 +1199,14 @@
           const proj = document.getElementById('ndProj').value;
           const p = findProjectByDomain(proj);
           const day = new Date(dt + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
-          state.calendarTasks.push({ id: uid('c'), date: dt, day: day, task: task, project: proj, pm: p ? p.pm : '-', executive: p ? p.exec : '-', status: 'Pending', newTask: true });
-          saveState();
-          closeModal();
-          renderMainContent();
-          showToast('Deliverable added', false);
+          state.calendarTasks.push({ id: uid('c'), date: dt, orig: dt, custom: dt, day: day, task: task, project: proj, pm: p ? p.pm : '-', executive: p ? p.exec : '-', status: 'Pending', newTask: true });
+          saveState(); closeModal(); renderMainContent(); showToast('Deliverable added', false);
         });
       }
 
       function openNewWorkflowModal() {
         openModal('New Workflow Checklist',
-          '<div class="space-y-3">' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Name *</label><input id="nwName" placeholder="e.g., Monthly Technical Audit" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label><select id="nwProj" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option>All projects</option>' + state.projects.map(function (p) { return '<option>' + esc(p.domain) + '</option>'; }).join('') + '</select></div>' +
-            '<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Steps (one per line)</label><textarea id="nwSteps" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200"></textarea></div>' +
-            '<div class="pt-3 flex justify-end gap-2"><button id="nwCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="nwSave" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Create</button></div>' +
-          '</div>'
+          '<div class="space-y-3"><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Name *</label><input id="nwName" placeholder="e.g., Monthly Technical Audit" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Project</label><select id="nwProj" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"><option>All projects</option>' + state.projects.map(function (p) { return '<option>' + esc(p.domain) + '</option>'; }).join('') + '</select></div><div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Steps (one per line)</label><textarea id="nwSteps" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200"></textarea></div><div class="pt-3 flex justify-end gap-2"><button id="nwCancel" class="px-4 py-2 rounded-xl border border-slate-200 font-semibold">Cancel</button><button id="nwSave" class="px-4 py-2 rounded-xl bg-blue-600 text-white font-semibold">Create</button></div></div>'
         );
         document.getElementById('nwCancel').addEventListener('click', closeModal);
         document.getElementById('nwSave').addEventListener('click', function () {
@@ -1646,18 +1214,14 @@
           if (!name) { showToast('Name required', true); return; }
           const lines = document.getElementById('nwSteps').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
           state.checklists.unshift({ id: uid('wf'), name: name, projectDomain: document.getElementById('nwProj').value, steps: (lines.length ? lines : ['Kickoff step']).map(function (t) { return { id: uid('st'), text: t, done: false }; }) });
-          saveState();
-          closeModal();
-          renderMainContent();
-          showToast('Workflow created', false);
+          saveState(); closeModal(); renderMainContent(); showToast('Workflow created', false);
         });
       }
 
-      /* Main Render & Event Binding */
+      /* Main Render & Binding */
       function renderMainContent() {
         const el = document.getElementById('mainContent');
         schedule();
-        setTimeout(pushChanges, 0);
         if (activeTab === 'dashboard') {
           el.innerHTML = renderDashboard();
           document.getElementById('dashTestPopupBtn').addEventListener('click', function () { trigger930ReminderPopup(true); });
@@ -1670,17 +1234,11 @@
             });
           });
         } else if (activeTab === 'lineup') {
-          el.innerHTML = renderLineup();
-          bindLineup(el);
+          el.innerHTML = renderLineup(); bindLineup(el);
         } else if (activeTab === 'projects') {
           el.innerHTML = renderProjects();
           const sInp = document.getElementById('projSearch');
-          sInp.addEventListener('input', function () {
-            projSearch = sInp.value;
-            renderMainContent();
-            const nf = document.getElementById('projSearch');
-            if (nf) { nf.focus(); nf.setSelectionRange(nf.value.length, nf.value.length); }
-          });
+          sInp.addEventListener('input', function () { projSearch = sInp.value; renderMainContent(); const nf = document.getElementById('projSearch'); if (nf) { nf.focus(); nf.setSelectionRange(nf.value.length, nf.value.length); } });
           document.getElementById('projStatusFilter').addEventListener('change', function (e) { projStatusFilter = e.target.value; renderMainContent(); });
           document.getElementById('projPmFilter').addEventListener('change', function (e) { projPmFilter = e.target.value; renderMainContent(); });
           document.getElementById('projExecFilter').addEventListener('change', function (e) { projExecFilter = e.target.value; renderMainContent(); });
@@ -1688,73 +1246,47 @@
           document.getElementById('projAddBtn').addEventListener('click', openNewProjectModal);
           const ccBtn = document.getElementById('sendColourCodeBtn');
           if (ccBtn) ccBtn.addEventListener('click', openColourCodeEmailModal);
-          el.querySelectorAll('[data-edit-proj]').forEach(function (btn) {
-            btn.addEventListener('click', function () { openProjectDrawer(btn.getAttribute('data-edit-proj')); });
-          });
+          el.querySelectorAll('[data-edit-proj]').forEach(function (btn) { btn.addEventListener('click', function () { openProjectDrawer(btn.getAttribute('data-edit-proj')); }); });
           el.querySelectorAll('select[data-pm]').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-              const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-pm'); });
-              if (p) { p.pm = sel.value; syncProjectAcrossCRM(p.domain, p); saveState(); showToast('PM synced across CRM', false); }
-            });
+            sel.addEventListener('change', function () { const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-pm'); }); if (p) { p.pm = sel.value; syncProjectAcrossCRM(p.domain, p); saveState(); showToast('PM synced across CRM', false); } });
           });
           el.querySelectorAll('select[data-exec]').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-              const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-exec'); });
-              if (p) { p.exec = sel.value; syncProjectAcrossCRM(p.domain, p); saveState(); showToast('Executive synced across CRM', false); }
-            });
+            sel.addEventListener('change', function () { const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-exec'); }); if (p) { p.exec = sel.value; syncProjectAcrossCRM(p.domain, p); saveState(); showToast('Executive synced across CRM', false); } });
           });
           el.querySelectorAll('select[data-lifecycle]').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-              const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-lifecycle'); });
-              if (p) { p.lifecycle = sel.value; p.holdDate = sel.value === 'Active' ? '' : (p.holdDate || TODAY_ISO); saveState(); renderMainContent(); showToast(p.domain + ' → ' + p.lifecycle, false); }
-            });
+            sel.addEventListener('change', function () { const p = state.projects.find(function (x) { return x.id === sel.getAttribute('data-lifecycle'); }); if (p) { p.lifecycle = sel.value; p.holdDate = p.lifecycle === 'Active' ? '' : (p.holdDate || TODAY_ISO); saveState(); renderMainContent(); showToast(p.domain + ' → ' + p.lifecycle, false); } });
           });
         } else if (activeTab === 'workflows') {
           el.innerHTML = renderWorkflows();
           document.getElementById('addWfBtn').addEventListener('click', openNewWorkflowModal);
           document.getElementById('wfArchiveBtn').addEventListener('click', function () { wfShowArchived = !wfShowArchived; renderMainContent(); });
           el.querySelectorAll('input[data-chk]').forEach(function (cb) {
-            cb.addEventListener('change', function () {
-              const chk = state.checklists.find(function (x) { return x.id === cb.getAttribute('data-chk'); });
-              if (chk) {
-                const st = chk.steps.find(function (s) { return s.id === cb.getAttribute('data-step'); });
-                if (st) {
-                  st.done = cb.checked; saveState(); renderMainContent();
-                  if (isArchived(chk)) showToast(chk.name + ' completed and archived', false);
-                }
-              }
-            });
+            cb.addEventListener('change', function () { const chk = state.checklists.find(function (x) { return x.id === cb.getAttribute('data-chk'); }); if (chk) { const st = chk.steps.find(function (s) { return s.id === cb.getAttribute('data-step'); }); if (st) { st.done = cb.checked; saveState(); renderMainContent(); if (isArchived(chk)) showToast(chk.name + ' completed and archived', false); } } });
           });
           el.querySelectorAll('button[data-add-step]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              const id = btn.getAttribute('data-add-step');
-              const val = document.getElementById('stepInp_' + id).value.trim();
-              if (!val) return;
-              const chk = state.checklists.find(function (x) { return x.id === id; });
-              if (chk) { chk.steps.push({ id: uid('st'), text: val, done: false }); saveState(); renderMainContent(); showToast('Step added', false); }
-            });
+            btn.addEventListener('click', function () { const id = btn.getAttribute('data-add-step'), val = document.getElementById('stepInp_' + id).value.trim(); if (!val) return; const chk = state.checklists.find(function (x) { return x.id === id; }); if (chk) { chk.steps.push({ id: uid('st'), text: val, done: false }); saveState(); renderMainContent(); showToast('Step added', false); } });
           });
         } else if (activeTab === 'calendar') {
           el.innerHTML = holidayPanel() + renderCalendar();
-          document.getElementById('holAdd').addEventListener('click', function () {
-            const d = document.getElementById('holDate').value;
-            if (!d) { showToast('Pick a date', true); return; }
-            state.holidays[d] = document.getElementById('holName').value.trim() || 'Holiday';
-            renderMainContent();
-          });
-          el.querySelectorAll('[data-del-hol]').forEach(function (b) { b.addEventListener('click', function () { delete state.holidays[b.dataset.delHol]; renderMainContent(); }); });
+          document.getElementById('holAdd').addEventListener('click', function () { const d = document.getElementById('holDate').value; if (!d) { showToast('Pick a date', true); return; } state.holidays[d] = document.getElementById('holName').value.trim() || 'Holiday'; saveState(); renderMainContent(); });
+          el.querySelectorAll('[data-del-hol]').forEach(function (b) { b.addEventListener('click', function () { delete state.holidays[b.dataset.delHol]; saveState(); renderMainContent(); }); });
+          const dp = document.getElementById('calDatePicker');
+          if (dp) dp.addEventListener('change', function () { selectedDateFilter = dp.value; renderMainContent(); });
+          const dc = document.getElementById('calDateClear');
+          if (dc) dc.addEventListener('click', function () { selectedDateFilter = ''; renderMainContent(); });
+          const sAdd = document.getElementById('stickyAddDelivBtn');
+          if (sAdd) sAdd.addEventListener('click', function () { openNewDeliverableModal(selectedDateFilter || TODAY_ISO); });
+          const sSync = document.getElementById('stickySyncBtn');
+          if (sSync) sSync.addEventListener('click', function () { syncWithSheet(true); });
           document.getElementById('calGroupedBtn').addEventListener('click', function () { calViewMode = 'grouped'; renderMainContent(); });
           document.getElementById('calTableBtn').addEventListener('click', function () { calViewMode = 'table'; renderMainContent(); });
           bindTaskTools(el);
           document.getElementById('calAllBtn').addEventListener('click', function () { calShowAll = !calShowAll; calStatusFilter = 'All'; renderMainContent(); });
           document.getElementById('calStatusSel').addEventListener('change', function (e) { calStatusFilter = e.target.value; renderMainContent(); });
           document.getElementById('calShowHold').addEventListener('change', function (e) { calShowSuppressed = e.target.checked; renderMainContent(); });
-          document.getElementById('addDelivBtn').addEventListener('click', openNewDeliverableModal);
+          document.getElementById('addDelivBtn').addEventListener('click', function () { openNewDeliverableModal(selectedDateFilter || TODAY_ISO); });
           el.querySelectorAll('select[data-cal-status]').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-              const t = state.calendarTasks.find(function (x) { return x.id === sel.getAttribute('data-cal-status'); });
-              if (t) { setTaskStatus(t, sel.value); renderMainContent(); showToast('Updated status', false); }
-            });
+            sel.addEventListener('change', function () { const t = state.calendarTasks.find(function (x) { return x.id === sel.getAttribute('data-cal-status'); }); if (t) { setTaskStatus(t, sel.value); renderMainContent(); showToast('Updated status', false); } });
           });
         } else if (activeTab === 'emails') {
           el.innerHTML = renderEmails();
@@ -1762,49 +1294,25 @@
             document.getElementById(id).addEventListener(id === 'evDate' ? 'change' : 'input', function () {
               const picked = id === 'evProject' && findProjectByDomain(document.getElementById('evProject').value);
               if (picked) { document.getElementById('evPm').value = picked.pm; document.getElementById('evExec').value = picked.exec; }
-              emailVars.project = document.getElementById('evProject').value;
-              emailVars.pm = document.getElementById('evPm').value;
-              emailVars.exec = document.getElementById('evExec').value;
-              emailVars.date = document.getElementById('evDate').value;
+              emailVars.project = document.getElementById('evProject').value; emailVars.pm = document.getElementById('evPm').value;
+              emailVars.exec = document.getElementById('evExec').value; emailVars.date = document.getElementById('evDate').value;
               renderMainContent();
             });
           });
-          el.querySelectorAll('button[data-copy-tpl]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              copyText(btn.closest('div.bg-white').querySelector('pre').textContent);
-            });
-          });
+          el.querySelectorAll('button[data-copy-tpl]').forEach(function (btn) { btn.addEventListener('click', function () { copyText(btn.closest('div.bg-white').querySelector('pre').textContent); }); });
         } else if (activeTab === 'automation') {
           el.innerHTML = renderAutomation();
-          document.getElementById('enableNotifBtn').addEventListener('click', function () {
-            if (!('Notification' in window)) { showToast('Browser notifications not supported', true); return; }
-            Notification.requestPermission().then(function () {
-              renderMainContent();
-              showToast('Notification setting updated', false);
-            });
-          });
+          document.getElementById('enableNotifBtn').addEventListener('click', function () { if (!('Notification' in window)) { showToast('Browser notifications not supported', true); return; } Notification.requestPermission().then(function () { renderMainContent(); showToast('Notification setting updated', false); }); });
           document.getElementById('testPopupNowBtn').addEventListener('click', function () { trigger930ReminderPopup(true); });
           document.getElementById('sendEodBtn').addEventListener('click', function (e) { sendEodNow(e.currentTarget); });
           document.getElementById('copyEodBtn').addEventListener('click', function () { copyText(document.getElementById('eodPreviewBox').textContent); });
-          document.getElementById('saveSheetUrlBtn').addEventListener('click', function () {
-            state.sheetUrl = document.getElementById('sheetUrlInp').value.trim();
-            saveState();
-            showToast('Sheet URL saved', false);
-          });
-          document.getElementById('csvUploadInput').addEventListener('change', function (e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            state.lastSyncAt = new Date().toLocaleString() + ' (' + file.name + ')';
-            saveState();
-            renderMainContent();
-            showToast('CSV attached: ' + file.name, false);
-          });
+          document.getElementById('saveSheetUrlBtn').addEventListener('click', function () { state.sheetUrl = document.getElementById('sheetUrlInp').value.trim(); saveState(); showToast('Sheet URL saved', false); });
+          document.getElementById('csvUploadInput').addEventListener('change', function (e) { const file = e.target.files[0]; if (!file) return; state.lastSyncAt = new Date().toLocaleString() + ' (' + file.name + ')'; saveState(); renderMainContent(); showToast('CSV attached: ' + file.name, false); });
         }
       }
 
-      /* Google Sheet sync (Sheet -> dashboard) */
+      /* Google Sheet Merge & Sync */
       function cell(v) { return String(v == null ? '' : v).trim(); }
-
       function sheetDate(v) {
         const s = cell(v);
         if (!s) return '';
@@ -1814,11 +1322,7 @@
       }
 
       function mergeSheetProjects(rows) {
-        const cols = {
-          domain: /domain|website|^project|url/i, pm: /^pm\b|project manager/i, exec: /exec/i,
-          services: /service|package/i, kw: /^kw|keyword/i, status: /health|rag|status/i,
-          cr: /^cr\b|content request/i, dc: /^dc\b|15.?day/i, mpr: /^mpr|monthly/i, nextAction: /next action/i, lifecycle: /lifecycle/i, manager: /^manager/i, smo: /^smo/i, ppc: /^ppc/i
-        };
+        const cols = { domain: /domain|website|^project|url/i, pm: /^pm\b|project manager/i, exec: /exec/i, services: /service|package/i, kw: /^kw|keyword/i, status: /health|rag|status/i, cr: /^cr\b|content request/i, dc: /^dc\b|15.?day/i, mpr: /^mpr|monthly/i, nextAction: /next action/i, lifecycle: /lifecycle/i, manager: /^manager/i, smo: /^smo/i, ppc: /^ppc/i };
         const head = rows.findIndex(function (r) { return r.some(function (c) { return cols.domain.test(cell(c)); }) && r.some(function (c) { return cols.pm.test(cell(c)); }); });
         if (head < 0) return 0;
         const at = {};
@@ -1828,10 +1332,7 @@
           const domain = cell(r[at.domain]);
           if (domain.indexOf('.') < 0) return;
           let p = findProjectByDomain(domain);
-          if (!p) {
-            p = { id: uid('p'), domain: domain, pm: 'Unassigned', exec: '(not assigned)', services: 'SEO', kw: 0, status: 'Green', cr: '', dc: '', mpr: '', nextAction: '', lifecycle: 'Active', holdDate: '' };
-            state.projects.push(p);
-          }
+          if (!p) { p = { id: uid('p'), domain: domain, pm: 'Unassigned', exec: '(not assigned)', services: 'SEO', kw: 0, status: 'Green', cr: '', dc: '', mpr: '', nextAction: '', lifecycle: 'Active', holdDate: '' }; state.projects.push(p); }
           if (projUnsent(p)) { n++; return; }
           Object.keys(cols).forEach(function (k) {
             const v = at[k] < 0 ? '' : cell(r[at[k]]);
@@ -1847,27 +1348,19 @@
         return n;
       }
 
-      /* Same columns as the Apps Script report: A date, C task, D project, G status; data from row 3 */
       function mergeSheetCalendar(rows) {
         let n = 0;
         if (rows.length > 2) state.calendarTasks = state.calendarTasks.filter(function (t) { return t.isWeeklyCR || !/^c\d+$/.test(t.id); });
         rows.slice(2).forEach(function (r) {
-          const date = sheetDate(r[0]);
-          const task = cell(r[2]);
+          const date = sheetDate(r[0]), task = cell(r[2]);
           if (!date || !task) return;
           const project = cell(r[3]) || 'All projects';
-          let t = state.calendarTasks.find(function (x) {
-            return (x.custom === date || (x.orig || x.date) === date) && normalizeDomain(x.project) === normalizeDomain(project) && x.task.toLowerCase() === task.toLowerCase();
-          });
-          if (!t) {
-            const p = findProjectByDomain(project);
-            t = { id: uid('c'), date: date, day: new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }), task: task, project: project, pm: p ? p.pm : '-', executive: p ? p.exec : '-', status: 'Pending' };
-            state.calendarTasks.push(t);
-          }
-          const unsent = isUnsent(t);
-          const st = unsent ? '' : cell(r[6]);
+          let t = state.calendarTasks.find(function (x) { return (x.custom === date || (x.orig || x.date) === date) && normalizeDomain(x.project) === normalizeDomain(project) && x.task.toLowerCase() === task.toLowerCase(); });
+          if (!t) { const p = findProjectByDomain(project); t = { id: uid('c'), date: date, day: new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }), task: task, project: project, pm: p ? p.pm : '-', executive: p ? p.exec : '-', status: 'Pending' }; state.calendarTasks.push(t); }
+          const unsent = isUnsent(t), st = unsent ? '' : cell(r[6]);
           const exact = ALL_STATUS.find(function (o) { return o.toLowerCase() === st.toLowerCase(); });
           if (!unsent && cell(r[7])) t.note = cell(r[7]);
+          if (!unsent && cell(r[8])) t.contentType = cell(r[8]);
           if (exact) t.status = exact;
           else if (/hold/i.test(st)) t.status = 'Work Hold';
           else if (/^(done|sent|shared|completed)/i.test(st)) t.status = 'Done';
@@ -1882,32 +1375,24 @@
       function syncWithSheet(manual) {
         if (syncing) return;
         syncing = true;
-        const btn = document.getElementById('syncSheetBtn');
-        const label = document.getElementById('syncStatus');
-        btn.disabled = true;
-        btn.textContent = 'Syncing…';
-        fetch(WEB_APP_URL, { cache: 'no-store' })
-          .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
-          .then(function (data) {
-            const p = mergeSheetProjects(data.projects || []);
-            const c = mergeSheetCalendar(data.calendar || []);
-            if (!p && !c) throw new Error('no matching rows; check tab names and headers');
-            state.lastSyncAt = new Date().toLocaleString();
-            saveState();
-            const busy = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-            if (manual || !busy) renderMainContent();
-            label.textContent = 'Synced ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            if (manual) showToast('Synced ' + p + ' projects and ' + c + ' tasks', false);
-          })
-          .catch(function (err) {
-            label.textContent = 'Sync failed';
-            if (manual) showToast('Sync failed: ' + err.message, true);
-          })
-          .finally(function () {
-            syncing = false;
-            btn.disabled = false;
-            btn.textContent = 'Sync with Sheet';
-          });
+        const btn = document.getElementById('syncSheetBtn'), label = document.getElementById('syncStatus');
+        btn.disabled = true; btn.textContent = 'Syncing…';
+        pushChanges(function () {
+          fetch(WEB_APP_URL, { cache: 'no-store' })
+            .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+            .then(function (data) {
+              const p = mergeSheetProjects(data.projects || []), c = mergeSheetCalendar(data.calendar || []);
+              if (!p && !c) throw new Error('no matching rows; check tab names and headers');
+              state.lastSyncAt = new Date().toLocaleString();
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+              const busy = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+              if (manual || !busy) renderMainContent();
+              label.textContent = 'Synced ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              if (manual) showToast('Synced ' + p + ' projects and ' + c + ' tasks', false);
+            })
+            .catch(function (err) { label.textContent = 'Sync failed'; if (manual) showToast('Sync failed: ' + err.message, true); })
+            .finally(function () { syncing = false; btn.disabled = false; btn.textContent = 'Sync with Sheet'; });
+        });
       }
 
       /* Bootstrap */
@@ -1920,67 +1405,31 @@
         document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
         document.getElementById('modalBackdrop').addEventListener('click', function (e) { if (e.target.id === 'modalBackdrop') closeModal(); });
         document.getElementById('globalNewProjBtn').addEventListener('click', openNewProjectModal);
-
-        document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape') { closeDrawer(); closeModal(); }
-        });
-
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeDrawer(); closeModal(); } });
         document.getElementById('exportBackupBtn').addEventListener('click', function () {
           const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = 'seo-workflow-crm-backup.json';
-          a.click();
-          showToast('Backup exported!', false);
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'seo-workflow-crm-backup.json'; a.click(); showToast('Backup exported!', false);
         });
-
         document.getElementById('importBackupInput').addEventListener('change', function (e) {
-          const file = e.target.files[0];
-          if (!file) return;
+          const file = e.target.files[0]; if (!file) return;
           const reader = new FileReader();
           reader.onload = function () {
-            try {
-              const parsed = JSON.parse(reader.result);
-              if (parsed && Array.isArray(parsed.projects)) {
-                state = parsed;
-                saveState();
-                renderMainContent();
-                showToast('Backup imported!', false);
-              }
-            } catch (err) {
-              showToast('Invalid JSON backup', true);
-            }
+            try { const parsed = JSON.parse(reader.result); if (parsed && Array.isArray(parsed.projects)) { state = parsed; saveState(); renderMainContent(); showToast('Backup imported!', false); } }
+            catch (err) { showToast('Invalid JSON backup', true); }
           };
           reader.readAsText(file);
         });
-
-        document.getElementById('resetDataBtn').addEventListener('click', function () {
-          state = buildDefaultState();
-          saveState();
-          renderMainContent();
-          showToast('Demo data restored', false);
-        });
-
-        // 9:30 PM Daily Reminder Checker (every minute)
+        document.getElementById('resetDataBtn').addEventListener('click', function () { state = buildDefaultState(); saveState(); renderMainContent(); showToast('Demo data restored', false); });
         setInterval(function () {
-          const now = new Date();
-          const dayKey = now.toISOString().slice(0, 10);
-          if (now.getHours() === 21 && now.getMinutes() === 30 && lastReminderDate !== dayKey) {
-            lastReminderDate = dayKey;
-            trigger930ReminderPopup(false);
-          }
+          const now = new Date(), dayKey = now.toISOString().slice(0, 10);
+          if (now.getHours() === 21 && now.getMinutes() === 30 && lastReminderDate !== dayKey) { lastReminderDate = dayKey; trigger930ReminderPopup(false); }
         }, 60000);
-
-        renderNav();
-        renderMainContent();
-
+        renderNav(); renderMainContent();
         document.getElementById('todayPill').textContent = 'Today: ' + formatSheetDate(TODAY_ISO);
         document.getElementById('pageSubtitle').textContent = NAV_ITEMS[0].sub;
         document.getElementById('syncSheetBtn').addEventListener('click', function () { syncWithSheet(true); });
-        checkReminders();
-        setInterval(checkReminders, 60000);
-        syncWithSheet(false);
-        setInterval(function () { syncWithSheet(false); }, 5 * 60000);
+        checkReminders(); setInterval(checkReminders, 60000);
+        syncWithSheet(false); setInterval(function () { syncWithSheet(false); }, 5 * 60000);
       });
     })();
   </script>
