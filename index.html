@@ -30,13 +30,14 @@
 </head>
 <body class="bg-[#f8fafc] text-slate-900 min-h-screen overflow-x-hidden">
   <div id="authGate" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
-  <div class="bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full text-center space-y-4">
-    <h1 class="text-xl font-bold text-slate-900">SEO Workflow CRM</h1>
-    <p class="text-sm text-slate-500">Sign in with Google to open your personal workspace and synced sheet.</p>
-    <div id="googleSignInBtn" class="flex justify-center pt-2"></div>
-    <p id="authError" class="text-xs text-red-600 hidden"></p>
+    <div class="bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full text-center space-y-4">
+      <h1 class="text-xl font-bold text-slate-900">SEO Workflow CRM</h1>
+      <p class="text-sm text-slate-500">Sign in with Google to open your personal workspace and synced sheet.</p>
+      <div id="googleSignInBtn" class="flex justify-center pt-2"></div>
+      <p id="authError" class="text-xs text-red-600 hidden"></p>
+    </div>
   </div>
-</div>
+
   <!-- App Shell -->
   <div class="flex min-h-screen w-full max-w-full">
     <!-- Mobile Sidebar Backdrop -->
@@ -137,6 +138,9 @@
       const REPORT_EMAIL = 'kirti.mozwebmedia@gmail.com';
       const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1xYF3KZBvUF7NeoFI6_Ih0XxsSjwtU8ByCzM4ioTCTzg/edit';
       const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby-40z8GMqCrYLYd0iIKyY6kInR_yVrvUitL4K1wOD4E9fUAyGW7977Sn0Ot24rD0-PKQ/exec';
+      const GOOGLE_CLIENT_ID = '701212339107-sjdde0388h814bfp2j6bbmk7brduq5fb.apps.googleusercontent.com';
+
+      let googleIdToken = sessionStorage.getItem('crm_id_token') || '';
 
       const PM_OPTIONS = ['Sam', 'Shiv', 'Steve', 'Patrick sir', 'Rupali Mam', 'Unassigned'];
       const EXEC_OPTIONS = ['Deepak', 'Jyoti', 'Manish Singh', 'Pradhuman', 'Rajnish', 'Shahid', 'Rohit', '(not assigned)'];
@@ -185,6 +189,43 @@
       function addDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); }
       function shortDate(iso) { const d = new Date(iso + 'T12:00:00'); return d.getDate() + ' ' + d.toLocaleDateString('en-US', { month: 'short' }) + ' ' + String(d.getFullYear()).slice(2); }
       function dayNum(v) { const m = String(v).match(/^\d{4}-\d{2}-(\d{2})/); return parseInt(m ? m[1] : v, 10); }
+
+      function onGoogleSignIn(response) {
+        googleIdToken = response.credential;
+        sessionStorage.setItem('crm_id_token', googleIdToken);
+        const gate = document.getElementById('authGate');
+        if (gate) gate.classList.add('hidden');
+        const err = document.getElementById('authError');
+        if (err) { err.textContent = ''; err.classList.add('hidden'); }
+        syncWithSheet(true);
+      }
+
+      function logoutCRM(msg) {
+        sessionStorage.removeItem('crm_id_token');
+        googleIdToken = '';
+        const gate = document.getElementById('authGate');
+        if (gate) gate.classList.remove('hidden');
+        const err = document.getElementById('authError');
+        if (err && msg) { err.textContent = msg; err.classList.remove('hidden'); }
+        showToast(msg || 'Please sign in with Google', true);
+      }
+
+      function initGoogleAuth() {
+        const gate = document.getElementById('authGate');
+        if (googleIdToken && gate) gate.classList.add('hidden');
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+          google.accounts.id.initialize({
+            client_id: GOOGLE_CLIENT_ID,
+            callback: onGoogleSignIn
+          });
+          google.accounts.id.renderButton(
+            document.getElementById('googleSignInBtn'),
+            { theme: 'outline', size: 'large', width: 260 }
+          );
+        } else {
+          setTimeout(initGoogleAuth, 300);
+        }
+      }
 
       function buildDefaultState() {
         const projects = [
@@ -641,7 +682,7 @@
       }
 
       function pushChanges(onDone) {
-        if (pushing) { if (onDone) onDone(); return; }
+        if (pushing || !googleIdToken) { if (onDone) onDone(); return; }
         const projects = state.projects.filter(projUnsent).map(function (p) { const o = {}; PROJ_FIELDS.forEach(function (k) { o[k] = p[k] == null ? '' : p[k]; }); return o; });
         const changed = state.calendarTasks.filter(isUnsent);
         if (!projects.length && !changed.length) { if (onDone) onDone(); return; }
@@ -653,9 +694,17 @@
           };
         });
         pushing = true;
-        fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'saveChanges', payload: { projects: projects, tasks: tasks } }) })
+        fetch(WEB_APP_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            idToken: googleIdToken,
+            action: 'saveChanges',
+            payload: { projects: projects, tasks: tasks }
+          })
+        })
           .then(function (r) { return r.json(); })
           .then(function (d) {
+            if (d.status === 'unauthorized') { logoutCRM('Session expired. Please sign in again.'); return; }
             if (d.status !== 'saved') throw new Error('update and redeploy the Apps Script');
             projects.forEach(function (p) { const q = state.projects.find(function (x) { return normalizeDomain(x.domain) === normalizeDomain(p.domain); }); if (q) state.psynced[normalizeDomain(q.domain)] = projSig(q); });
             tasks.forEach(function (t) { state.synced['t' + t.id] = { sig: t.sig, date: t.date, task: t.task }; });
@@ -935,10 +984,22 @@
       }
 
       function sendEodNow(btn) {
+        if (!googleIdToken) { logoutCRM('Please sign in with Google first.'); return; }
         btn.disabled = true; btn.textContent = 'Sending…';
-        fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify({ action: 'sendEOD', payload: { subject: 'SEO CRM EOD Report — ' + formatSheetDate(TODAY_ISO), body: buildEODReportText() } }) })
+        fetch(WEB_APP_URL, {
+          method: 'POST',
+          body: JSON.stringify({
+            idToken: googleIdToken,
+            action: 'sendEOD',
+            payload: { subject: 'SEO CRM EOD Report — ' + formatSheetDate(TODAY_ISO), body: buildEODReportText() }
+          })
+        })
           .then(function (r) { return r.json(); })
-          .then(function (d) { if (d.status !== 'sent') throw new Error('update and redeploy the Apps Script'); showToast('EOD report sent to ' + REPORT_EMAIL, false); })
+          .then(function (d) {
+            if (d.status === 'unauthorized') { logoutCRM('Session expired. Please sign in again.'); return; }
+            if (d.status !== 'sent') throw new Error('update and redeploy the Apps Script');
+            showToast('EOD report sent', false);
+          })
           .catch(function (e) { showToast('Not sent: ' + e.message, true); })
           .finally(function () { btn.disabled = false; btn.textContent = 'Send EOD Report'; });
       }
@@ -1121,10 +1182,9 @@
           }).join('') || '<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No deliverables found.</div>';
         }
 
-        // In renderCalendar(), replace stickyBar with:
-const stickyBar = '<div class="sticky top-[57px] z-10 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-2">' +
-  '<div class="flex flex-wrap items-center gap-2"><label class="text-xs font-semibold text-slate-600">View Date:</label><input type="date" id="calDatePicker" value="' + esc(selectedDateFilter) + '" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' + (selectedDateFilter ? '<button type="button" id="calDateClear" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">Show All Dates</button>' : '') + '</div>' +
-  '<div class="flex items-center gap-2"><button type="button" id="stickyAddDelivBtn" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">+ Add Task</button></div></div>';
+        const stickyBar = '<div class="sticky top-[57px] z-10 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm flex flex-wrap items-center justify-between gap-2">' +
+          '<div class="flex flex-wrap items-center gap-2"><label class="text-xs font-semibold text-slate-600">View Date:</label><input type="date" id="calDatePicker" value="' + esc(selectedDateFilter) + '" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">' + (selectedDateFilter ? '<button type="button" id="calDateClear" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">Show All Dates</button>' : '') + '</div>' +
+          '<div class="flex items-center gap-2"><button type="button" id="stickyAddDelivBtn" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">+ Add Task</button></div></div>';
 
         return '<div class="space-y-4 fade-in">' + stickyBar +
           '<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"><div class="flex flex-wrap items-center gap-2"><button id="calAllBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 text-white">' + (calShowAll ? 'Show pending & today only' : 'Show all tasks') + '</button><button id="calGroupedBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'grouped' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Grouped by Date</button><button id="calTableBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold border ' + (calViewMode === 'table' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200') + '">Aligned Table</button><select id="calStatusSel" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' + ['All'].concat(ALL_STATUS).map(function (o) { return '<option value="' + o + '"' + (calStatusFilter === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select><label class="hidden"><input type="checkbox" id="calShowHold"' + (calShowSuppressed ? ' checked' : '') + ' /> Show Hold/Closed</label></div><button id="addDelivBtn" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">+ Add Deliverable</button></div>' +
@@ -1286,8 +1346,6 @@ const stickyBar = '<div class="sticky top-[57px] z-10 bg-white border border-sla
           if (dc) dc.addEventListener('click', function () { selectedDateFilter = ''; renderMainContent(); });
           const sAdd = document.getElementById('stickyAddDelivBtn');
           if (sAdd) sAdd.addEventListener('click', function () { openNewDeliverableModal(selectedDateFilter || TODAY_ISO); });
-          const sSync = document.getElementById('stickySyncBtn');
-          if (sSync) sSync.addEventListener('click', function () { syncWithSheet(true); });
           document.getElementById('calGroupedBtn').addEventListener('click', function () { calViewMode = 'grouped'; renderMainContent(); });
           document.getElementById('calTableBtn').addEventListener('click', function () { calViewMode = 'table'; renderMainContent(); });
           bindTaskTools(el);
@@ -1384,16 +1442,19 @@ const stickyBar = '<div class="sticky top-[57px] z-10 bg-white border border-sla
       let syncing = false;
       function syncWithSheet(manual) {
         if (syncing) return;
+        if (!googleIdToken) { if (manual) logoutCRM('Please sign in with Google first.'); return; }
         syncing = true;
         const btn = document.getElementById('syncSheetBtn'), label = document.getElementById('syncStatus');
         btn.disabled = true; btn.textContent = 'Syncing…';
         pushChanges(function () {
-          fetch(WEB_APP_URL, { cache: 'no-store' })
+          fetch(WEB_APP_URL + '?idToken=' + encodeURIComponent(googleIdToken), { cache: 'no-store' })
             .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
             .then(function (data) {
+              if (data.status === 'unauthorized') { logoutCRM('Session expired. Please sign in again.'); return; }
               const p = mergeSheetProjects(data.projects || []), c = mergeSheetCalendar(data.calendar || []);
               if (!p && !c) throw new Error('no matching rows; check tab names and headers');
               state.lastSyncAt = new Date().toLocaleString();
+              if (data.sheetUrl) state.sheetUrl = data.sheetUrl;
               try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
               const busy = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
               if (manual || !busy) renderMainContent();
@@ -1439,7 +1500,9 @@ const stickyBar = '<div class="sticky top-[57px] z-10 bg-white border border-sla
         document.getElementById('pageSubtitle').textContent = NAV_ITEMS[0].sub;
         document.getElementById('syncSheetBtn').addEventListener('click', function () { syncWithSheet(true); });
         checkReminders(); setInterval(checkReminders, 60000);
-        syncWithSheet(false); setInterval(function () { syncWithSheet(false); }, 5 * 60000);
+        initGoogleAuth();
+        if (googleIdToken) syncWithSheet(false);
+        setInterval(function () { if (googleIdToken) syncWithSheet(false); }, 5 * 60000);
       });
     })();
   </script>
