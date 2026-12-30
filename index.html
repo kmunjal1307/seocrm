@@ -30,12 +30,12 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="bg-[#f8fafc] text-slate-900 min-h-screen overflow-x-hidden">
-  <div id="authGate" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="authGate" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl p-8 max-w-sm w-full text-center space-y-4">
       <img src="./assets/seo-crm-logo.png" alt="SEO Crm logo" class="w-14 h-14 mx-auto rounded-xl bg-slate-50 p-1.5 object-contain border border-slate-200" />
       <h1 class="text-xl font-bold text-slate-900">SEO Crm</h1>
       <p class="text-sm text-slate-500">Sign in with Google to open your personal workspace and synced sheet.</p>
-      <div id="googleSignInBtn" class="flex justify-center pt-2"></div>
+      <div id="googleSignInBtn" class="flex justify-center pt-2 min-h-[44px]"></div>
       <p id="authError" class="text-xs text-red-600 hidden"></p>
     </div>
   </div>
@@ -164,8 +164,8 @@
 
       let googleIdToken = sessionStorage.getItem('crm_id_token') || '';
       let currentUser = null;
-
-      function decodeJwtPayload(token) {
+      const AUTH_STORAGE_KEY = 'seo_crm_auth_session_v1';
+     function decodeJwtPayload(token) {
         try {
           const part = token.split('.')[1];
           if (!part) return null;
