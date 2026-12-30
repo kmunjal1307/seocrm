@@ -665,8 +665,18 @@
         state.team = state.team || { manager: [], exec: [], smo: ['Kartikey'], ppc: [] };
         state.holidays = state.holidays || { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-26': 'Republic Day' };
         const tasks = state.calendarTasks.filter(function (t) { return !t.isWeeklyCR && !(t.id.indexOf('a_') === 0 && t.status === 'Pending' && !t.custom && !t.reminder); });
+        state.deletedTasks = state.deletedTasks || {};
+        function isDeletedTask(t) {
+          if (!state.deletedTasks) return false;
+          if (state.deletedTasks[t.id]) return true;
+          const k = taskKind(t.task);
+          const orig = t.orig || t.date;
+          if (k && orig && state.deletedTasks['orig|' + normalizeDomain(t.project) + '|' + k + '|' + orig]) return true;
+          return false;
+        }
         function add(kind, project, date, text, p) {
           const id = 'a_' + kind + '_' + normalizeDomain(project) + '_' + date;
+          if (state.deletedTasks[id] || state.deletedTasks['orig|' + normalizeDomain(project) + '|' + kind + '|' + date]) return;
           const exists = tasks.some(function (t) {
             return t.id === id || (!t.wf && !t.follow && taskKind(t.task) === kind && normalizeDomain(t.project) === normalizeDomain(project) && mondayOf(t.orig || t.date) === mondayOf(date));
           });
@@ -703,7 +713,7 @@
           if (t.reminder && !isWaiting(t)) delete t.reminder;
           t.day = new Date(t.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
         });
-        state.calendarTasks = tasks;
+        state.calendarTasks = tasks.filter(function (t) { return !isDeletedTask(t); });
       }
 
       function holidayPanel() {
@@ -949,6 +959,9 @@
         });
         each('edit-deliv', 'click', function (t) { openEditDeliverableModal(t); });
         each('del-deliv', 'click', function (t) {
+          state.deletedTasks = state.deletedTasks || {};
+          state.deletedTasks[t.id] = true;
+          if (t.orig) state.deletedTasks['orig|' + normalizeDomain(t.project) + '|' + taskKind(t.task) + '|' + t.orig] = true;
           state.calendarTasks = state.calendarTasks.filter(function (x) { return x.id !== t.id; });
           showToast('Deliverable deleted', false);
         });
@@ -1592,6 +1605,8 @@
           const date = sheetDate(r[0]), task = cell(r[2]);
           if (!date || !task) return;
           const project = cell(r[3]) || 'All projects';
+          const delKey = 'orig|' + normalizeDomain(project) + '|' + taskKind(task) + '|' + date;
+          if (state.deletedTasks && state.deletedTasks[delKey]) return;
           let t = state.calendarTasks.find(function (x) { return (x.custom === date || (x.orig || x.date) === date) && normalizeDomain(x.project) === normalizeDomain(project) && x.task.toLowerCase() === task.toLowerCase(); });
           if (!t) { const p = findProjectByDomain(project); t = { id: uid('c'), date: date, day: new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }), task: task, project: project, pm: p ? p.pm : '-', executive: p ? p.exec : '-', status: 'Pending' }; state.calendarTasks.push(t); }
           const unsent = isUnsent(t), st = unsent ? '' : cell(r[6]);
