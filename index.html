@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SEO Operations &amp; Workflow CRM Dashboard</title>
+  <title>SEO Crm — Operations &amp; Workflow Dashboard</title>
     <link rel="icon" href="./assets/seo-crm-logo.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,21 +58,28 @@
           <button id="closeSidebarBtn" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Close sidebar">✕</button>
         </div>
 
-        <!-- Profile Card below App Name -->
-        <div class="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center gap-2.5">
-          <label for="profilePhotoInput" class="relative cursor-pointer shrink-0 group" title="Upload profile photo">
-            <img id="profileAvatarImg" src="./assets/seo-crm-logo.png" alt="Profile photo" class="w-10 h-10 rounded-full object-cover bg-white/10 border border-slate-700" />
-            <span class="absolute -bottom-1 -right-1 text-[9px] px-1 py-0.2 rounded bg-blue-600 text-white font-semibold">Edit</span>
-          </label>
-          <input id="profilePhotoInput" type="file" accept="image/*" class="hidden" />
-          <div class="min-w-0 flex-1">
-            <div id="profileDisplayName" class="text-xs font-semibold text-white truncate">Kirti Munjal</div>
-            <div class="flex items-center gap-2">
-              <label for="profilePhotoInput" class="text-[10px] text-blue-400 hover:text-blue-300 cursor-pointer">Change photo</label>
-              <button id="removeProfilePhotoBtn" type="button" class="text-[10px] text-slate-400 hover:text-white underline hidden">Remove</button>
+        <!-- Profile Card (read-only + Logout dropdown) -->
+        <div class="relative mt-1">
+          <button id="profileMenuBtn" type="button" aria-expanded="false" aria-controls="profileDropdown"
+            class="w-full p-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 flex items-center gap-2.5 text-left transition">
+            <img id="profileAvatarImg" src="./assets/seo-crm-logo.png" alt="Profile photo"
+              class="w-10 h-10 rounded-full object-cover bg-white/10 border border-slate-700 shrink-0" />
+            <div class="min-w-0 flex-1">
+              <div id="profileDisplayName" class="text-xs font-semibold text-white truncate">Kirti Munjal</div>
+              <div id="profileDisplayEmail" class="text-[10px] text-slate-400 truncate">Signed in</div>
             </div>
+            <span class="text-slate-400 text-xs">▾</span>
+          </button>
+
+          <div id="profileDropdown"
+            class="hidden absolute left-0 right-0 mt-1.5 rounded-xl bg-slate-900 border border-slate-700 shadow-xl py-1 z-50">
+            <button id="logoutBtn" type="button"
+              class="w-full px-3 py-2 text-left text-xs font-semibold text-rose-300 hover:bg-rose-950/60 hover:text-rose-200 transition">
+              Logout
+            </button>
           </div>
         </div>
+      </div>
       </div>
 
       <nav id="navContainer" class="flex-1 overflow-y-auto px-3 py-4 space-y-1 scrollbar-thin"></nav>
@@ -176,129 +183,73 @@
         }
       }
 
-      function resizeImageToDataUrl(file, maxSize) {
-        maxSize = maxSize || 160;
-        return new Promise(function (resolve, reject) {
-          const reader = new FileReader();
-          reader.onload = function () {
-            const img = new Image();
-            img.onload = function () {
-              const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-              const canvas = document.createElement('canvas');
-              canvas.width = Math.max(1, Math.round(img.width * scale));
-              canvas.height = Math.max(1, Math.round(img.height * scale));
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-              resolve(canvas.toDataURL('image/jpeg', 0.85));
-            };
-            img.onerror = reject;
-            img.src = reader.result;
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-      }
-
-      function function profileStorageKey(user) {
-  const email = user && user.email ? String(user.email).trim().toLowerCase() : 'default';
-  return PROFILE_PHOTO_KEY + '_' + email;
-}
-
-function initProfileCard(signedInUser) {
-  if (signedInUser) currentUser = signedInUser;
-  const user = currentUser;
-
-  const nameEl = document.getElementById('profileDisplayName');
-  const avatarEl = document.getElementById('profileAvatarImg');
-  const inputEl = document.getElementById('profilePhotoInput');
-  const removeBtn = document.getElementById('removeProfilePhotoBtn');
-  if (!nameEl || !avatarEl || !inputEl) return;
-
-  const key = profileStorageKey(user);
-  const savedPhoto = localStorage.getItem(key) || localStorage.getItem(PROFILE_PHOTO_KEY);
-
-  nameEl.textContent = (user && user.name) || 'Kirti Munjal';
-  avatarEl.src = savedPhoto || (user && user.picture) || DEFAULT_AVATAR_SRC;
-  if (removeBtn) removeBtn.classList.toggle('hidden', !savedPhoto);
-
-  // Clone once to avoid stacking duplicate listeners across re-inits
-  const freshInput = inputEl.cloneNode(true);
-  inputEl.parentNode.replaceChild(freshInput, inputEl);
-
-  freshInput.addEventListener('change', async function (e) {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-
-    try {
-      const dataUrl = await resizeImageToDataUrl(file, 160);
-      try {
-        localStorage.setItem(key, dataUrl);
-        localStorage.setItem(PROFILE_PHOTO_KEY, dataUrl);
-      } catch (storageErr) {
-        showToast('Storage full — showing photo for this session only', true);
-      }
-      avatarEl.src = dataUrl;
-      if (removeBtn) removeBtn.classList.remove('hidden');
-      showToast('Profile photo updated', false);
-    } catch (err) {
-      console.error('Avatar upload failed:', err);
-      showToast('Unsupported image format (try JPG or PNG)', true);
-    } finally {
-      freshInput.value = '';
-    }
-  });
-
-  if (removeBtn) {
-    removeBtn.onclick = function () {
-      localStorage.removeItem(key);
-      localStorage.removeItem(PROFILE_PHOTO_KEY);
-      avatarEl.src = (user && user.picture) || DEFAULT_AVATAR_SRC;
-      removeBtn.classList.add('hidden');
-      showToast('Profile photo removed', false);
-    };
-  }
-}
-(signedInUser) {
-        if (signedInUser) currentUser = signedInUser;
-        const user = currentUser;
-        const nameEl = document.getElementById('profileDisplayName');
-        const avatarEl = document.getElementById('profileAvatarImg');
-        const inputEl = document.getElementById('profilePhotoInput');
-        const removeBtn = document.getElementById('removeProfilePhotoBtn');
-        if (!nameEl || !avatarEl || !inputEl) return;
-
-        const key = PROFILE_PHOTO_KEY + (user && user.email ? '_' + user.email.toLowerCase() : '');
-        const savedPhoto = localStorage.getItem(key) || localStorage.getItem(PROFILE_PHOTO_KEY);
-        nameEl.textContent = (user && user.name) || 'Kirti Munjal';
-        avatarEl.src = savedPhoto || (user && user.picture) || DEFAULT_AVATAR_SRC;
-        if (removeBtn) removeBtn.classList.toggle('hidden', !savedPhoto);
-
-        inputEl.onchange = async function (e) {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          try {
-            const dataUrl = await resizeImageToDataUrl(file, 160);
-            localStorage.setItem(key, dataUrl);
-            localStorage.setItem(PROFILE_PHOTO_KEY, dataUrl);
-            avatarEl.src = dataUrl;
-            if (removeBtn) removeBtn.classList.remove('hidden');
-            showToast('Profile photo updated', false);
-          } catch (_) {
-            showToast('Could not load image', true);
-          } finally {
-            inputEl.value = '';
+      function getSavedAuth() {
+        try {
+          const raw = localStorage.getItem(AUTH_STORAGE_KEY) || sessionStorage.getItem('crm_id_token');
+          if (!raw) return null;
+          if (raw.startsWith('{')) {
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.token) return null;
+            if (parsed.exp && Date.now() >= parsed.exp * 1000) {
+              localStorage.removeItem(AUTH_STORAGE_KEY);
+              return null;
+            }
+            return parsed;
           }
-        };
-
-        if (removeBtn) {
-          removeBtn.onclick = function () {
-            localStorage.removeItem(key);
-            localStorage.removeItem(PROFILE_PHOTO_KEY);
-            avatarEl.src = (user && user.picture) || DEFAULT_AVATAR_SRC;
-            removeBtn.classList.add('hidden');
-            showToast('Profile photo removed', false);
+          const payload = decodeJwtPayload(raw);
+          if (payload && payload.exp && Date.now() >= payload.exp * 1000) return null;
+          return {
+            token: raw,
+            name: (payload && payload.name) || 'Kirti Munjal',
+            email: (payload && payload.email) || '',
+            picture: (payload && payload.picture) || DEFAULT_AVATAR_SRC,
+            exp: payload && payload.exp
           };
+        } catch (e) {
+          return null;
         }
+      }
+
+      function renderProfileCard(user) {
+        const nameEl = document.getElementById('profileDisplayName');
+        const emailEl = document.getElementById('profileDisplayEmail');
+        const avatarEl = document.getElementById('profileAvatarImg');
+        if (nameEl) nameEl.textContent = (user && user.name) || 'Kirti Munjal';
+        if (emailEl) emailEl.textContent = (user && user.email) || 'Google Account';
+        if (avatarEl) {
+          avatarEl.src = (user && user.picture) || DEFAULT_AVATAR_SRC;
+          avatarEl.onerror = function () { avatarEl.src = DEFAULT_AVATAR_SRC; };
+        }
+      }
+
+      function bindProfileDropdown() {
+        const btn = document.getElementById('profileMenuBtn');
+        const menu = document.getElementById('profileDropdown');
+        const logout = document.getElementById('logoutBtn');
+        if (!btn || !menu || !logout) return;
+
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          const isOpen = !menu.classList.contains('hidden');
+          menu.classList.toggle('hidden', isOpen);
+          btn.setAttribute('aria-expanded', String(!isOpen));
+        });
+
+        document.addEventListener('click', function (e) {
+          if (!menu.contains(e.target) && !btn.contains(e.target)) {
+            menu.classList.add('hidden');
+            btn.setAttribute('aria-expanded', 'false');
+          }
+        });
+
+        logout.addEventListener('click', function () {
+          menu.classList.add('hidden');
+          btn.setAttribute('aria-expanded', 'false');
+          if (window.google && window.google.accounts && window.google.accounts.id) {
+            window.google.accounts.id.disableAutoSelect();
+          }
+          logoutCRM('Signed out.');
+        });
       }
 
       function openRequestDemoModal() {
@@ -375,8 +326,23 @@ function initProfileCard(signedInUser) {
       function dayNum(v) { const m = String(v).match(/^\d{4}-\d{2}-(\d{2})/); return parseInt(m ? m[1] : v, 10); }
 
       function onGoogleSignIn(response) {
-        googleIdToken = response.credential;
-        sessionStorage.setItem('crm_id_token', googleIdToken);
+        const token = response.credential;
+        const payload = decodeJwtPayload(token) || {};
+        const sessionObj = {
+          token: token,
+          name: payload.name || 'Kirti Munjal',
+          email: payload.email || '',
+          picture: payload.picture || DEFAULT_AVATAR_SRC,
+          exp: payload.exp || 0
+        };
+
+        googleIdToken = token;
+        currentUser = sessionObj;
+        sessionStorage.setItem('crm_id_token', token);
+        try { localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(sessionObj)); } catch (e) {}
+
+        renderProfileCard(currentUser);
+
         const gate = document.getElementById('authGate');
         if (gate) gate.classList.add('hidden');
         const err = document.getElementById('authError');
@@ -386,26 +352,46 @@ function initProfileCard(signedInUser) {
 
       function logoutCRM(msg) {
         sessionStorage.removeItem('crm_id_token');
+        try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
         googleIdToken = '';
+        currentUser = null;
+        renderProfileCard(null);
+
         const gate = document.getElementById('authGate');
         if (gate) gate.classList.remove('hidden');
+        initGoogleAuth();
+
         const err = document.getElementById('authError');
         if (err && msg) { err.textContent = msg; err.classList.remove('hidden'); }
         showToast(msg || 'Please sign in with Google', true);
       }
 
       function initGoogleAuth() {
+        const container = document.getElementById('googleSignInBtn');
         const gate = document.getElementById('authGate');
-        if (googleIdToken && gate) gate.classList.add('hidden');
-        if (window.google && window.google.accounts && window.google.accounts.id) {
-          google.accounts.id.initialize({
+        const saved = getSavedAuth();
+
+        if (saved && saved.token) {
+          googleIdToken = saved.token;
+          currentUser = saved;
+          renderProfileCard(currentUser);
+          if (gate) gate.classList.add('hidden');
+        } else {
+          renderProfileCard(null);
+          if (gate) gate.classList.remove('hidden');
+        }
+
+        if (window.google && window.google.accounts && window.google.accounts.id && container) {
+          window.google.accounts.id.initialize({
             client_id: GOOGLE_CLIENT_ID,
             callback: onGoogleSignIn
           });
-          google.accounts.id.renderButton(
-            document.getElementById('googleSignInBtn'),
-            { theme: 'outline', size: 'large', width: 260 }
-          );
+          container.innerHTML = '';
+          window.google.accounts.id.renderButton(container, {
+            theme: 'outline',
+            size: 'large',
+            width: 260
+          });
         } else {
           setTimeout(initGoogleAuth, 300);
         }
@@ -1684,6 +1670,9 @@ function initProfileCard(signedInUser) {
         document.getElementById('pageSubtitle').textContent = NAV_ITEMS[0].sub;
         document.getElementById('syncSheetBtn').addEventListener('click', function () { syncWithSheet(true); });
         checkReminders(); setInterval(checkReminders, 60000);
+        bindProfileDropdown();
+        const demoBtn = document.getElementById('requestDemoBtn');
+        if (demoBtn) demoBtn.addEventListener('click', openRequestDemoModal);
         initGoogleAuth();
         if (googleIdToken) syncWithSheet(false);
         setInterval(function () { if (googleIdToken) syncWithSheet(false); }, 5 * 60000);
